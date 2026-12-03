@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"os"
+	"slices"
 	"strings"
 
 	"regexp"
@@ -184,6 +185,7 @@ func GetMatchedElements(sliceA, sliceB []string) ([]string, map[string]bool) {
 // // one containing the matched elements (set intersection), and the other containing
 // // the elements that did not match (set difference). This function treats the input slices
 // // as sets and removes duplicate elements from the output slices.
+// // Both output slices are sorted, so the result does not depend on map iteration order.
 // //
 // // Example 1:
 // // sliceA := []string{"unl1_agent", "unl2_agent", "unl3"}
@@ -193,6 +195,9 @@ func GetMatchedElements(sliceA, sliceB []string) ([]string, map[string]bool) {
 func SliceIntersectAndDifference(sliceA, sliceB []string) (matched []string, notMatched []string) {
 	matched, mapA := GetMatchedElements(sliceA, sliceB)
 	notMatched = GetNotMatchedElements(mapA)
+
+	slices.Sort(matched)
+	slices.Sort(notMatched)
 
 	return matched, notMatched
 }

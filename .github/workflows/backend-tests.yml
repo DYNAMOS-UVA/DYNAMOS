@@ -36,16 +36,13 @@ jobs:
       - name: Vet (default tags)
         run: go vet $(go list ./... | grep -v archetype_playground)
 
-      # Two pre-existing, unrelated failures skipped here (confirmed via
+      # One pre-existing, unrelated failure skipped here (confirmed via
       # git log to predate this workflow and #83's DSP work by years,
-      # neither touches DSP code):
+      # it does not touch DSP code):
       #   - TestGetPrefixListEtcd (pkg/etcd) - a mock-vs-real type mismatch
       #     ([]TestType vs []*TestType), deterministic, always fails.
-      #   - TestSliceIntersectAndDifference2 (pkg/lib) - asserts an exact
-      #     slice order that depends on map iteration order, so it fails
-      #     roughly half the time; skipped rather than left flaky-red.
       - name: Test (default tags)
-        run: go test -skip 'TestGetPrefixListEtcd|TestSliceIntersectAndDifference2' $(go list ./... | grep -v archetype_playground)
+        run: go test -skip 'TestGetPrefixListEtcd' $(go list ./... | grep -v archetype_playground)
 
       # -tags local is the real build variant catalog-service/negotiation-
       # service/dsp-connector run under in dev and in the DSP TCK workflow
