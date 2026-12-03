@@ -20,9 +20,7 @@ const testHolderDID = "did:web:identityhub.consumer.svc.cluster.local%3A7083:ali
 
 func datToken(t *testing.T, method jwt.SigningMethod, key crypto.PrivateKey, iss string) string {
 	t.Helper()
-	tok := jwt.NewWithClaims(method, jwt.MapClaims{
-		"iss": iss,
-	})
+	tok := jwt.NewWithClaims(method, validDATClaims(iss))
 	signed, err := tok.SignedString(key)
 	if err != nil {
 		t.Fatalf("signing fixture DAT: %v", err)
@@ -120,7 +118,9 @@ func TestVerifyDAT_MissingIssuerClaim_Fails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{})
+	claims := validDATClaims("")
+	delete(claims, "iss")
+	tok := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
 	signed, err := tok.SignedString(priv)
 	if err != nil {
 		t.Fatal(err)

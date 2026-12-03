@@ -165,7 +165,13 @@ Two endpoints stay outside `/api/v1`: `/health` and `/.well-known/dspace-version
 
 **Identity on Consumer-role messages.** A Consumer-role negotiation or transfer stores DYNAMOS's own identity (the verified DID of the initiate caller) as `participant`, never a token. negotiation-service and transfer-process-service refuse a `participant` that looks like a token. On each outbound message to the remote Provider, they send DYNAMOS's own credential: a new STS token when STS is configured, else `PARTY_DAT`, else no `Authorization` header. This is the same rule as for the outbound Provider-role messages. DYNAMOS never forwards a token that a caller sent to it.
 
-**Identity and DAT verification.** Every DSP-facing endpoint requires an `Authorization: Bearer <token>` header. `dsp-connector` reads the `iss` claim from the token. This claim gives a `did:web` identifier. `dsp-connector` resolves this identifier to a public key over HTTP, using the pattern `did:web:{host%3Aport}:{path...}` → `https://{host}:{port}/{path...}/did.json`. `dsp-connector` checks the token's signature against this public key, using the ES256 or EdDSA algorithm.
+**Identity and DAT verification.** Every DSP-facing endpoint requires an `Authorization: Bearer <token>` header. `dsp-connector` reads the `iss` claim from the token. This claim gives a `did:web` identifier. `dsp-connector` resolves this identifier to a public key over HTTP, using the pattern `did:web:{host%3Aport}:{path...}` → `https://{host}:{port}/{path...}/did.json`. `dsp-connector` checks the token's signature against this public key, using the ES256 or EdDSA algorithm. Before the DID resolution, `dsp-connector` checks the claims of the token:
+
+- The token must have an `exp` claim, and it must not be expired.
+- The token must not be valid for longer than `DAT_MAX_LIFETIME` (default 1 hour): from now, and from its `iat` claim when it has one.
+- The `aud` claim must contain one of the DIDs in `DAT_AUDIENCE`, the DIDs of this connector (Helm value `datAudience`, one entry for each party). When `DAT_AUDIENCE` is empty, `dsp-connector` refuses every DAT.
+
+A token that breaks one of these rules gets `401`, and `dsp-connector` does not fetch the DID document.
 
 `dsp-connector` uses the verified DID itself as the participant's identity. `dsp-connector` does not read an identity claim from an embedded credential. `dsp-connector` uses this DID as the lookup key in DYNAMOS's `Relations` map.
 
@@ -325,8 +331,8 @@ The TCK groups its tests into six named groups. Its own configuration file, `tck
 This directory holds nine files:
 
 - `tck.properties` — the TCK's own configuration file. The TCK mounts this file, read-only, into its container.
-- `run-tck.sh` — the local test runner. This script checks that `dsp-connector` is running. This script serves the fixture DID document over HTTP. This script runs the TCK container. This script searches the resulting log for pass and fail lines, grouped by test group.
-- `gen_fixture.go` — a one-time generator, marked with the `//go:build ignore` tag, run by hand. This program creates a key pair. This program writes a `did:web` document for a fixture identity. This program creates a long-lived, signed DAT and writes it directly into `tck.properties`. A developer reruns this program only if the fixture key pair changes.
+- `run-tck.sh` — the local test runner. This script checks that `dsp-connector` is running. This script makes the fixture identity for the run with `gen_fixture.go`, and serves its DID document over HTTP. This script runs the TCK container with a copy of `tck.properties` that holds the new DAT. This script searches the resulting log for pass and fail lines, grouped by test group.
+- `gen_fixture.go` — a generator, marked with the `//go:build ignore` tag, that runs before each TCK run. This program creates a new key pair. This program writes a `did:web` document for the fixture identity `did:web:localhost%3A9999`. This program prints a signed DAT with `exp` and with `aud` set to the DID of the `dsp-connector` under test. `tck.properties` holds the placeholder `__TCK_DAT__`, and the runner puts the DAT in its place. Nothing in the repository holds a key or a token.
 - `ci_seed_baseline.go` — a CI-only substitute for the etcd data that a full local development cluster already provides through `orchestrator`'s own seeding step. This program seeds one dataset and one baseline `policy-enforcer` agreement.
 - `seed_cn_datasets.go` — seeds one dataset entry for each Contract Negotiation Provider-role test case. `dsp-connector` ties one offer ID to one identity, so a dataset entry is the only value that can change between test cases.
 - `seed_tp_negotiation.go` — seeds one negotiation record, already at state `FINALIZED`, directly into `negotiation-service`'s etcd data. Every Transfer Process test case reuses this one fixture negotiation.
@@ -350,7 +356,7 @@ The job `dsp-tck-validation` has a 12-minute time limit and runs these steps in 
 2. Start a standalone etcd container, using the `quay.io/coreos/etcd` image. The three DSP services under test need only a reachable etcd instance, not a full Kubernetes cluster.
 3. Seed etcd with the CI baseline data, the CN test datasets, and the TP fixture negotiation.
 4. Make an Ed25519 key pair for this run. Start `catalog-service`, `negotiation-service` (with `CONSUMER_AUTO_NEGOTIATE=false`), `transfer-process-service`, and `dsp-connector`, using `go run -tags local`. `dsp-connector` gets the private key and signs a service token for each call to `catalog-service`, `transfer-process-service` and `negotiation-service`. These three services get the public key and accept only these tokens. Poll each service's `/health` endpoint until it responds.
-5. Serve the fixture DID document over HTTP.
+5. Make the fixture identity with `gen_fixture.go` (a DAT for `did:web:localhost%3A8090`, valid for 20 minutes), and serve its DID document over HTTP. `dsp-connector` gets `DAT_AUDIENCE=did:web:localhost%3A8090`.
 6. Mint an operator token with the key of the run, and start both auto-responder programs, `tck_auto_responder.go` and `tck_auto_responder_consumer.go`, in the background. They send the token (`NEGOTIATION_SERVICE_TOKEN`) to the `negotiation-service` internal API.
 7. Run the TCK image, filtered to the `dsp-cat,dsp-cn` tags, with a 5-minute time limit. Save the output to a log file.
 8. Run the TCK image a second time, filtered to the `dsp-tp` tag, in the background. Poll the log file for the success line for `TP:03-02`, which normally appears within a few seconds. Stop this container as soon as that line appears, instead of waiting for the other Transfer Process tests to time out. Apply a 90-second safety limit as a backstop.
@@ -379,7 +385,7 @@ The DYNAMOS team split these two workflows on purpose. The `backend-tests.yml` w
 
 ### 4.5 Working with the TCK Locally
 
-**To run a full local TCK pass:** start etcd, either as a standalone container or as part of the full local development cluster. Start the four services with `DATA_STEWARD_NAME=VU` set. Add `CONSUMER_AUTO_NEGOTIATE=false` on `negotiation-service` if testing the Consumer-role group specifically. Seed etcd with `seed_cn_datasets.go` and `seed_tp_negotiation.go`. Start both auto-responder programs. Then run `./run-tck.sh` from the directory `go/cmd/dsp-connector/tck/`.
+**To run a full local TCK pass:** start etcd, either as a standalone container or as part of the full local development cluster. Start the four services with `DATA_STEWARD_NAME=VU` set, and `dsp-connector` also with `DAT_AUDIENCE=did:web:localhost%3A8090`. Add `CONSUMER_AUTO_NEGOTIATE=false` on `negotiation-service` if testing the Consumer-role group specifically. Seed etcd with `seed_cn_datasets.go` and `seed_tp_negotiation.go`. Start both auto-responder programs. Then run `./run-tck.sh` from the directory `go/cmd/dsp-connector/tck/`.
 
 **To reproduce a CI failure locally:** use the standalone-etcd setup, because this setup matches CI exactly. Start etcd directly with `docker run`. Run `ci_seed_baseline.go` first. Then follow the same seed, service-start, and auto-responder steps as a full local pass. Run `./run-tck.sh`. Check the resulting log against `ci-expected-passing.txt` with `ci-check-results.sh`.
 
@@ -419,7 +425,7 @@ DYNAMOS avoids the private-key issue by using a self-hosted fixture identity for
 
 **Identity.** `dsp-connector` uses the DID-based identity method described in [Section 2.3](#23-dsp-connector). Each party has a `did:web` identifier. `dsp-connector` resolves this identifier over HTTP to a document that holds the party's public key. `dsp-connector` verifies the signature on every inbound DAT against this key, and uses the verified DID as the participant's identity.
 
-**Outbound authentication.** DYNAMOS calls MVD in one of two ways. Without extra configuration, DYNAMOS uses a static, long-lived, signed DAT. When a party configures an STS token URL, client ID, and client secret, DYNAMOS instead requests a fresh token for each outbound call, through an OAuth2 client-credentials request to MVD's own IdentityHub STS endpoint. DYNAMOS requests a fresh token for each call, because a real DCP verifier checks the token's audience field, and a cached token would fail this check for a new recipient.
+**Outbound authentication.** DYNAMOS calls MVD in one of two ways. Without extra configuration, DYNAMOS uses a static, signed DAT (`PARTY_DAT`). The receiver checks its lifetime and audience. A DYNAMOS receiver refuses a DAT that is valid for longer than `DAT_MAX_LIFETIME` or that is for another connector, so a static DAT works only for a short time. When a party configures an STS token URL, client ID, and client secret, DYNAMOS instead requests a fresh token for each outbound call, through an OAuth2 client-credentials request to MVD's own IdentityHub STS endpoint. DYNAMOS requests a fresh token for each call, because a real DCP verifier checks the token's audience field, and a cached token would fail this check for a new recipient.
 
 **Catalog request.** MVD sends a real Catalog Request Message to DYNAMOS's DSP endpoint, through MVD's own Management API.
 

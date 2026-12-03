@@ -19,6 +19,16 @@ transferServiceURL:
 # a transfer under its own identity. Empty: both refuse every caller.
 consumerInitiators: ""
 
+# This connector's own DID for each party (comma-separated if more than
+# one). A DAT must have one of them in "aud". Empty: the connector refuses
+# every DAT, so the DSP endpoints answer 401 to every participant.
+datAudience:
+  uva: ""
+  vu: ""
+  surf: ""
+# Longest lifetime of a DAT (Go duration). Empty: 1h.
+datMaxLifetime: ""
+
 # Authentication (see templates/_auth.tpl and scripts/auth-secrets.sh).
 # Service tokens this connector sends to the internal APIs of the DSP
 # services. transfer-process-service trusts dsp-connector.pub.pem.

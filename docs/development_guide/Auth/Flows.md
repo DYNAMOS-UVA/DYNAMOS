@@ -51,6 +51,7 @@ sequenceDiagram
     participant T as transfer-process-service
     participant G as api-gateway
     C->>D: Transfer Request<br/>Authorization: <DAT>
+    D->>D: check DAT claims (exp, lifetime, aud = this connector)
     D->>D: verify DAT (DID signature), participant = DID
     D->>D: agreement is FINALIZED and owned by the participant
     D->>D: mint service token (TOKEN_ISSUER_*)
@@ -61,6 +62,15 @@ sequenceDiagram
     T->>G: POST /api/v1/requestApproval<br/>Authorization: Bearer <participant token>
     Note over G: then the same steps as flow 1
 ```
+
+dsp-connector accepts a DAT only when all of these are true (`go/cmd/dsp-connector/dat_claims.go`):
+
+- It has `exp`, and it is not expired (30 seconds of clock leeway).
+- It is not valid for longer than `DAT_MAX_LIFETIME` (default `1h`), from now and from `iat`.
+- Its `aud` contains one of the DIDs in `DAT_AUDIENCE`, the DIDs of this connector. When `DAT_AUDIENCE` is empty, every DAT is refused.
+- Its signature matches the key in the DID document of its `iss`.
+
+The claim checks come first, so a token that breaks a rule does not cause a DID document fetch.
 
 dsp-connector mints a new service token for each call to the internal API of catalog-service, transfer-process-service or negotiation-service (`go/cmd/dsp-connector/internal_auth.go`). Each service gets its own audience and scope, so a token for one service does not work at another:
 

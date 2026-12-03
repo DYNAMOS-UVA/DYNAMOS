@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"slices"
-	"strings"
 )
 
 // consumerInitiators lists the participant DIDs that may call the two
@@ -16,12 +15,7 @@ import (
 var consumerInitiators []string
 
 func configureConsumerInitiators() {
-	consumerInitiators = nil
-	for _, d := range strings.Split(os.Getenv("CONSUMER_INITIATORS"), ",") {
-		if d = strings.TrimSpace(d); d != "" {
-			consumerInitiators = append(consumerInitiators, d)
-		}
-	}
+	consumerInitiators = splitCommaList(os.Getenv("CONSUMER_INITIATORS"))
 	if len(consumerInitiators) == 0 {
 		logger.Sugar().Infow("CONSUMER_INITIATORS is empty: /negotiations/initiate and /transfers/initiate refuse every caller")
 	}

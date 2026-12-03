@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/DYNAMOS-UVA/DYNAMOS/pkg/auth/jwtauth"
 	"github.com/golang-jwt/jwt/v5"
@@ -28,6 +29,21 @@ const testInternalIssuerName = "dynamos-dsp-connector"
 
 var testInternalIssuer *jwtauth.Issuer
 
+// testConnectorDID is this connector's DID in the tests (DAT_AUDIENCE).
+const testConnectorDID = "did:web:dynamos.test:vu"
+
+// validDATClaims returns claims that pass checkDATClaims: issued now,
+// valid for 5 minutes, for testConnectorDID.
+func validDATClaims(iss string) jwt.MapClaims {
+	now := time.Now()
+	return jwt.MapClaims{
+		"iss": iss,
+		"aud": testConnectorDID,
+		"iat": now.Unix(),
+		"exp": now.Add(5 * time.Minute).Unix(),
+	}
+}
+
 func TestMain(m *testing.M) {
 	var err error
 	testFixtureKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -47,6 +63,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	internalTokenIssuer = testInternalIssuer
+	datAudiences = []string{testConnectorDID}
 	os.Exit(m.Run())
 }
 
@@ -58,9 +75,7 @@ func TestMain(m *testing.M) {
 // production, but these unit tests don't care about DID shape, only that
 // participantFromRequest's return value matches what was asserted.
 func testAuthHeader(identity string) string {
-	dat := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"iss": identity,
-	})
+	dat := jwt.NewWithClaims(jwt.SigningMethodES256, validDATClaims(identity))
 	signed, err := dat.SignedString(testFixtureKey)
 	if err != nil {
 		panic(err)

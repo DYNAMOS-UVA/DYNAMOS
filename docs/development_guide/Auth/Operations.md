@@ -123,6 +123,7 @@ DATA_STEWARD_NAME=VU go run -tags local ./cmd/negotiation-service
 TOKEN_ISSUER_PROVIDER=jwt \
 TOKEN_ISSUER_JWT_ISSUER=dynamos-dsp-connector \
 TOKEN_ISSUER_JWT_PRIVATE_KEY_FILE=../.dev/auth-local/dsp-connector.key.pem \
+DAT_AUDIENCE='did:web:localhost%3A8090' \
 DATA_STEWARD_NAME=VU go run -tags local ./cmd/dsp-connector
 ```
 
@@ -174,6 +175,8 @@ To open the management UI, run `./dynamos-dev.sh tokens`, then log in as `dynamo
 | `403` from transfer-process-service | The token is not a service token, or it does not have the scope `transfer-process-service:internal`. Only dsp-connector can call the internal API. |
 | `401` or `403` from negotiation-service | The token is missing, from another issuer, for another audience, a `participant` token, or without the scope `negotiation-service:internal`. In Tilt, operators use `$DYNAMOS_OPERATOR_TOKEN`. |
 | `403` from catalog-service, negotiation-service or transfer-process-service, and the service log has no `internal API request rejected` line | The Linkerd proxy refused the caller: its mesh identity is not in `meshPolicy.allowedClients`. Only dsp-connector can call these services in the cluster. Use `kubectl port-forward` for manual calls. |
+| `401` from a DSP endpoint of dsp-connector for every participant | `DAT_AUDIENCE` is empty (dsp-connector logs this at startup). Set `datAudience.<party>` to the DID of this connector. |
+| `401` from a DSP endpoint for one participant, and the dsp-connector log has `token is not for this connector`, `missing exp claim`, `token is expired` or `valid for longer than` | The DAT of the participant breaks a claim rule. The participant must ask its STS for a token with `aud` = the DID of this connector and a short lifetime. A static `PARTY_DAT` from another DYNAMOS must follow the same rules. |
 | `403 forbidden` from `/negotiations/initiate` or `/transfers/initiate` | The DID of the caller is not in `CONSUMER_INITIATORS` of dsp-connector (Helm value `consumerInitiators`). The default list is empty. |
 | A remote Provider refuses a Consumer-role message from DYNAMOS (`401`) | negotiation-service or transfer-process-service has no own credential. Set `PARTY_DAT` (or the `STS_*` settings) on both services. DYNAMOS no longer forwards the initiate caller's DAT. |
 | `403` from the orchestrator | The token has no `orchestrator:write` scope (or no `orchestrator:read` scope for a read). |

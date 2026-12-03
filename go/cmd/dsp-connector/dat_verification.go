@@ -213,6 +213,11 @@ func verifyDAT(token string) (string, error) {
 	if !ok || holderDID == "" {
 		return "", fmt.Errorf("%w: missing iss claim", ErrDATInvalid)
 	}
+	// Before the DID resolution: a token that breaks a claim rule costs
+	// no outbound request.
+	if err := checkDATClaims(claims); err != nil {
+		return "", err
+	}
 
 	pubKey, err := datResolver(holderDID)
 	if err != nil {
@@ -221,7 +226,11 @@ func verifyDAT(token string) (string, error) {
 
 	verified, err := jwt.Parse(token, func(t *jwt.Token) (interface{}, error) {
 		return pubKey, nil
-	}, jwt.WithValidMethods([]string{"ES256", "EdDSA"}))
+	}, jwt.WithValidMethods([]string{"ES256", "EdDSA"}),
+		jwt.WithExpirationRequired(),
+		jwt.WithIssuedAt(),
+		jwt.WithLeeway(datClockLeeway),
+		jwt.WithTimeFunc(datNow))
 	if err != nil || !verified.Valid {
 		return "", fmt.Errorf("%w: signature verification failed: %v", ErrDATInvalid, err)
 	}
