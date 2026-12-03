@@ -199,6 +199,7 @@ func TestTransferConsumerInitiateHandler_UnknownNegotiation(t *testing.T) {
 
 func TestTransferConsumerInitiateHandler_WrongMethod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/transfers/initiate", nil)
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	transferConsumerInitiateHandler(rec, req)

@@ -24,7 +24,7 @@ func startFixtureConsumerTransferService(t *testing.T) (state, remoteParticipant
 	t.Helper()
 
 	s := "REQUESTED"
-	rp := "urn:dynamos:party:UVA"
+	rp := "did:web:uva.example"
 	var dataAddress json.RawMessage
 
 	record := func() map[string]any {
@@ -103,7 +103,7 @@ func TestTransferConsumerGetHandler_Success(t *testing.T) {
 	startFixtureConsumerTransferService(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid, nil)
-	req.Header.Set("Authorization", testAuthHeader("urn:dynamos:party:UVA"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:uva.example"))
 	req.SetPathValue("consumerPid", transferCallbackFixtureConsumerPid)
 	rec := httptest.NewRecorder()
 
@@ -119,7 +119,7 @@ func TestTransferConsumerGetHandler_WrongParticipant(t *testing.T) {
 	startFixtureConsumerTransferService(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid, nil)
-	req.Header.Set("Authorization", testAuthHeader("urn:dynamos:party:someone-else"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:party-someone-else.example"))
 	req.SetPathValue("consumerPid", transferCallbackFixtureConsumerPid)
 	rec := httptest.NewRecorder()
 
@@ -140,7 +140,7 @@ func TestTransferConsumerStartHandler_DeliversRealData(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid+"/start",
 		bytes.NewBufferString(transferConsumerStartBody()))
-	req.Header.Set("Authorization", testAuthHeader("urn:dynamos:party:UVA"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:uva.example"))
 	req.SetPathValue("consumerPid", transferCallbackFixtureConsumerPid)
 	rec := httptest.NewRecorder()
 
@@ -152,7 +152,7 @@ func TestTransferConsumerStartHandler_DeliversRealData(t *testing.T) {
 	assert.Equal(t, "STARTED", ack.State)
 
 	getReq := httptest.NewRequest(http.MethodGet, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid, nil)
-	getReq.Header.Set("Authorization", testAuthHeader("urn:dynamos:party:UVA"))
+	getReq.Header.Set("Authorization", testAuthHeader("did:web:uva.example"))
 	getReq.SetPathValue("consumerPid", transferCallbackFixtureConsumerPid)
 	getRec := httptest.NewRecorder()
 
@@ -186,7 +186,7 @@ func TestTransferConsumerStartHandler_WrongParticipant(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid+"/start",
 		bytes.NewBufferString(transferConsumerStartBody()))
-	req.Header.Set("Authorization", testAuthHeader("urn:dynamos:party:someone-else"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:party-someone-else.example"))
 	req.SetPathValue("consumerPid", transferCallbackFixtureConsumerPid)
 	rec := httptest.NewRecorder()
 
@@ -200,7 +200,7 @@ func TestTransferConsumerStartHandler_ProviderPidMismatch(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid+"/start",
 		bytes.NewBufferString(`{"providerPid":"urn:example:transfer:provider:wrong","consumerPid":"`+transferCallbackFixtureConsumerPid+`"}`))
-	req.Header.Set("Authorization", testAuthHeader("urn:dynamos:party:UVA"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:uva.example"))
 	req.SetPathValue("consumerPid", transferCallbackFixtureConsumerPid)
 	rec := httptest.NewRecorder()
 
@@ -219,7 +219,7 @@ func TestTransferConsumerLifecycle_StartCompletion(t *testing.T) {
 
 	startReq := httptest.NewRequest(http.MethodPost, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid+"/start",
 		bytes.NewBufferString(transferConsumerStartBody()))
-	startReq.Header.Set("Authorization", testAuthHeader("urn:dynamos:party:UVA"))
+	startReq.Header.Set("Authorization", testAuthHeader("did:web:uva.example"))
 	startReq.SetPathValue("consumerPid", transferCallbackFixtureConsumerPid)
 	startRec := httptest.NewRecorder()
 	transferConsumerStartHandler(startRec, startReq)
@@ -227,7 +227,7 @@ func TestTransferConsumerLifecycle_StartCompletion(t *testing.T) {
 
 	completeReq := httptest.NewRequest(http.MethodPost, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid+"/completion",
 		bytes.NewBufferString(`{"providerPid":"`+transferCallbackFixtureProviderPid+`","consumerPid":"`+transferCallbackFixtureConsumerPid+`"}`))
-	completeReq.Header.Set("Authorization", testAuthHeader("urn:dynamos:party:UVA"))
+	completeReq.Header.Set("Authorization", testAuthHeader("did:web:uva.example"))
 	completeReq.SetPathValue("consumerPid", transferCallbackFixtureConsumerPid)
 	completeRec := httptest.NewRecorder()
 	transferConsumerCompletionHandler(completeRec, completeReq)
@@ -243,7 +243,7 @@ func TestTransferConsumerTerminationHandler_LogsAndRecords(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid+"/termination",
 		bytes.NewBufferString(`{"providerPid":"`+transferCallbackFixtureProviderPid+`","consumerPid":"`+transferCallbackFixtureConsumerPid+`","code":"job-failed","reason":["upstream job pipeline error"]}`))
-	req.Header.Set("Authorization", testAuthHeader("urn:dynamos:party:UVA"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:uva.example"))
 	req.SetPathValue("consumerPid", transferCallbackFixtureConsumerPid)
 	rec := httptest.NewRecorder()
 
@@ -257,6 +257,7 @@ func TestTransferConsumerTerminationHandler_LogsAndRecords(t *testing.T) {
 
 func TestTransferConsumerGetHandler_WrongMethod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/callback/transfers/"+transferCallbackFixtureConsumerPid, nil)
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	transferConsumerGetHandler(rec, req)

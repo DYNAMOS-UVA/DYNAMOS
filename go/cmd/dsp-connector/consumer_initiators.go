@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"slices"
+	"strings"
 )
 
 // consumerInitiators lists the participant DIDs that may call the two
@@ -25,4 +26,16 @@ func configureConsumerInitiators() {
 // Consumer-role negotiation or transfer.
 func mayInitiate(participant string) bool {
 	return participant != "" && slices.Contains(consumerInitiators, participant)
+}
+
+// splitCommaList splits a comma-separated setting. Empty items are
+// dropped.
+func splitCommaList(v string) []string {
+	var out []string
+	for _, s := range strings.Split(v, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }

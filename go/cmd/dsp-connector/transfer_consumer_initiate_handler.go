@@ -28,7 +28,9 @@ type transferConsumerInitiateBody struct {
 // (issue #93): the only entry point in dsp-connector where DYNAMOS itself
 // starts a Consumer-role transfer, sending the initiating Transfer Request
 // Message to the FINALIZED negotiation's own Provider.
-func transferConsumerInitiateHandler(w http.ResponseWriter, r *http.Request) {
+var transferConsumerInitiateHandler = dspAuth(providerTransferAuthErrors, serveTransferConsumerInitiate)
+
+func serveTransferConsumerInitiate(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
@@ -40,10 +42,9 @@ func transferConsumerInitiateHandler(w http.ResponseWriter, r *http.Request) {
 	// caller as RemoteParticipant (the single-shared-Authorization
 	// convention). Any other participant must not be able to start a
 	// transfer under it.
-	caller, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeTransferError(w, status, "", "", code, msg)
+	caller, ok := participantFrom(r)
+	if !ok {
+		writeTransferError(w, http.StatusUnauthorized, "", "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 	if !mayInitiate(caller) {

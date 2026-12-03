@@ -123,6 +123,7 @@ func TestNegotiationConsumerInitiateHandler_MissingConnectorAddress(t *testing.T
 
 func TestNegotiationConsumerInitiateHandler_WrongMethod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/negotiations/initiate", nil)
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	negotiationConsumerInitiateHandler(rec, req)

@@ -29,7 +29,7 @@ DAT="$(cd "$SCRIPT_DIR" && go run gen_fixture.go -out "$WORK_DIR/fixture" -aud "
 sed "s|__TCK_DAT__|${DAT}|" "$SCRIPT_DIR/tck.properties" > "$WORK_DIR/tck.properties"
 
 # Serve the fixture DID document locally so dsp-connector can resolve the
-# DAT's signing DID (issue #56, dat_verification.go) during the run.
+# DAT's signing DID (issue #56, pkg/auth/dat) during the run.
 # dsp-connector's own resolution call runs from the host, not from inside
 # the TCK's container, so plain localhost is reachable - no --add-host
 # needed for this one.

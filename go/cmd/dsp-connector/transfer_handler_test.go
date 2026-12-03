@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	transferFixtureParticipant  = "jorrit.stutterheim@cloudnation.nl"
+	transferFixtureParticipant  = "did:web:jorrit.example"
 	transferFixtureAgreementId  = "urn:dynamos:negotiation:VU:fixture-agreement"
 	transferFixtureConsumerPid  = "urn:example:consumer:1"
 	transferFixtureProviderPid  = "urn:dynamos:transfer:VU:fixture-1"
@@ -184,7 +184,7 @@ func TestTransferRequestInitHandler_AgreementNotFinalized(t *testing.T) {
 }
 
 func TestTransferRequestInitHandler_AgreementNotOwned(t *testing.T) {
-	startFixtureNegotiationForAgreement(t, "FINALIZED", "someone-else@example.com")
+	startFixtureNegotiationForAgreement(t, "FINALIZED", "did:web:someone-else.example.net")
 	startFixtureTransferService(t)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/transfers/request", bytes.NewBufferString(transferRequestBodyJSON()))
@@ -266,7 +266,7 @@ func TestTransferGetHandler_NotOwned(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/transfers/"+transferFixtureProviderPid, nil)
 	req.SetPathValue("providerPid", transferFixtureProviderPid)
-	req.Header.Set("Authorization", testAuthHeader("someone-else@example.com"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:someone-else.example.net"))
 	rec := httptest.NewRecorder()
 
 	transferGetHandler(rec, req)

@@ -136,6 +136,7 @@ func TestNegotiationConsumerGetHandler_NotFound(t *testing.T) {
 
 func TestNegotiationConsumerGetHandler_WrongMethod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/callback/negotiations/"+fixtureConsumerPid, nil)
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	negotiationConsumerGetHandler(rec, req)
@@ -315,6 +316,7 @@ func TestNegotiationConsumerTerminationHandler_Success(t *testing.T) {
 
 func TestNegotiationConsumerOffersHandler_WrongMethod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/callback/negotiations/"+fixtureConsumerPid+"/offers", nil)
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	negotiationConsumerOffersHandler(rec, req)

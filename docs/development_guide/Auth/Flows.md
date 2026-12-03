@@ -63,7 +63,9 @@ sequenceDiagram
     Note over G: then the same steps as flow 1
 ```
 
-dsp-connector accepts a DAT only when all of these are true (`go/cmd/dsp-connector/dat_claims.go`):
+Every DSP handler of dsp-connector runs behind `auth.Middleware` with the `dat` provider (`go/pkg/auth/dat`, wired in `go/cmd/dsp-connector/dsp_auth.go`). The middleware puts the participant `Principal` in the request context, and the handler reads the participant DID from it. Only `/health` and the version endpoints are open. dsp-connector also accepts a DAT sent without the `Bearer` scheme, because DSP clients can send the token itself.
+
+The `dat` provider accepts a DAT only when all of these are true (`go/pkg/auth/dat/claims.go`):
 
 - It has `exp`, and it is not expired (30 seconds of clock leeway).
 - It is not valid for longer than `DAT_MAX_LIFETIME` (default `1h`), from now and from `iat`.
@@ -72,7 +74,7 @@ dsp-connector accepts a DAT only when all of these are true (`go/cmd/dsp-connect
 
 The claim checks come first, so a token that breaks a rule does not cause a DID document fetch.
 
-The DID document fetch (`go/cmd/dsp-connector/did_web.go`) is limited:
+The DID document fetch (`go/pkg/auth/dat/didweb.go`) is limited:
 
 - dsp-connector fetches only from hosts in `DID_WEB_ALLOWED_HOSTS`. An entry is the decoded did:web host segment (`host` or `host:port`), or `*.example.com` for every subdomain on the default port. When the list is empty, every DAT is refused and nothing is fetched.
 - One fetch has a total timeout of `DID_WEB_TIMEOUT` (default `5s`), with shorter dial and TLS timeouts. dsp-connector does not follow redirects and reads at most 64 KiB.

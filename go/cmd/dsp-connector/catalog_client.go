@@ -38,7 +38,7 @@ func errorFromResponse(resp *http.Response) error {
 
 // fetchCatalog calls catalog-service's GET /internal/v1/catalog (issue #28)
 // for participant (an email for a non-DSP-adjacent caller, or a verified
-// DID for a real DSP request post-#56 - see dat_verification.go), replacing
+// DID for a real DSP request post-#56 - see pkg/auth/dat), replacing
 // the old catalog.LoadConfig + BuildCatalog path (issue #9) now that catalog
 // data lives in etcd, not a static file.
 func fetchCatalog(participant string) (*catalog.Catalog, error) {

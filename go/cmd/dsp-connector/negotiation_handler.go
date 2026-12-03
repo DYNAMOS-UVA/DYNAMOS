@@ -218,15 +218,16 @@ func decodeContractRequest(r *http.Request) (*contractRequestMessage, error) {
 // the DSP Contract Negotiation HTTPS Binding: starts a new negotiation in
 // REQUESTED, validating the offer against the requester's real catalog
 // before creating anything in negotiation-service.
-func negotiationRequestInitHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationRequestInitHandler = dspAuth(providerNegotiationAuthErrors, serveNegotiationRequestInit)
+
+func serveNegotiationRequestInit(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeNegotiationError(w, status, "", "", code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeNegotiationError(w, http.StatusUnauthorized, "", "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -262,17 +263,18 @@ func negotiationRequestInitHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // negotiationGetHandler implements GET /negotiations/:providerPid.
-func negotiationGetHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationGetHandler = dspAuth(providerNegotiationAuthErrors, serveNegotiationGet)
+
+func serveNegotiationGet(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeNegotiationError(w, status, providerPid, "", code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -291,17 +293,18 @@ func negotiationGetHandler(w http.ResponseWriter, r *http.Request) {
 
 // negotiationRequestHandler implements POST /negotiations/:providerPid/request
 // (counter-request) - same offer validation as the initiating endpoint.
-func negotiationRequestHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationRequestHandler = dspAuth(providerNegotiationAuthErrors, serveNegotiationRequest)
+
+func serveNegotiationRequest(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeNegotiationError(w, status, providerPid, "", code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -349,17 +352,18 @@ func negotiationRequestHandler(w http.ResponseWriter, r *http.Request) {
 // (delivered to the Consumer's callback), never received on this endpoint;
 // a Consumer sending FINALIZED is a protocol violation, rejected as 400 per
 // the spec's cross-sending rule.
-func negotiationEventsHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationEventsHandler = dspAuth(providerNegotiationAuthErrors, serveNegotiationEvents)
+
+func serveNegotiationEvents(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeNegotiationError(w, status, providerPid, "", code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -412,17 +416,18 @@ func negotiationEventsHandler(w http.ResponseWriter, r *http.Request) {
 
 // negotiationVerificationHandler implements
 // POST /negotiations/:providerPid/agreement/verification.
-func negotiationVerificationHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationVerificationHandler = dspAuth(providerNegotiationAuthErrors, serveNegotiationVerification)
+
+func serveNegotiationVerification(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeNegotiationError(w, status, providerPid, "", code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -449,17 +454,18 @@ func negotiationVerificationHandler(w http.ResponseWriter, r *http.Request) {
 // POST /negotiations/:providerPid/termination. code/reason are logged only.
 // consumerPid is required per the schema, and must match the negotiation
 // being terminated.
-func negotiationTerminationHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationTerminationHandler = dspAuth(providerNegotiationAuthErrors, serveNegotiationTermination)
+
+func serveNegotiationTermination(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeNegotiationError(w, status, providerPid, "", code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 

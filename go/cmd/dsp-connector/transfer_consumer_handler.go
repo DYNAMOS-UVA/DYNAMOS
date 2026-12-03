@@ -104,17 +104,18 @@ func decodeTransferConsumerCallbackBody(r *http.Request, v any) error {
 // GET /:callback/transfers/:consumerPid - not a DSP Consumer Path Binding
 // itself, DYNAMOS's own status/data poll (see transferConsumerStatus's own
 // doc). Same ownership check as every other Consumer-role handler here.
-func transferConsumerGetHandler(w http.ResponseWriter, r *http.Request) {
+var transferConsumerGetHandler = dspAuth(consumerTransferAuthErrors, serveTransferConsumerGet)
+
+func serveTransferConsumerGet(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeTransferError(w, status, "", consumerPid, code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -138,17 +139,18 @@ func transferConsumerGetHandler(w http.ResponseWriter, r *http.Request) {
 // the real computed data, the exact message a throwaway echo-listener pod
 // had to stand in for before this handler existed (see
 // transferConsumerStatus's own doc).
-func transferConsumerStartHandler(w http.ResponseWriter, r *http.Request) {
+var transferConsumerStartHandler = dspAuth(consumerTransferAuthErrors, serveTransferConsumerStart)
+
+func serveTransferConsumerStart(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeTransferError(w, status, "", consumerPid, code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -184,17 +186,18 @@ func transferConsumerStartHandler(w http.ResponseWriter, r *http.Request) {
 // transferConsumerCompletionHandler implements
 // POST /:callback/transfers/:consumerPid/completion (Transfer Completion
 // Message) per the Consumer Path Bindings.
-func transferConsumerCompletionHandler(w http.ResponseWriter, r *http.Request) {
+var transferConsumerCompletionHandler = dspAuth(consumerTransferAuthErrors, serveTransferConsumerCompletion)
+
+func serveTransferConsumerCompletion(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeTransferError(w, status, "", consumerPid, code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -230,17 +233,18 @@ func transferConsumerCompletionHandler(w http.ResponseWriter, r *http.Request) {
 // transferConsumerSuspensionHandler implements
 // POST /:callback/transfers/:consumerPid/suspension (Transfer Suspension
 // Message) per the Consumer Path Bindings.
-func transferConsumerSuspensionHandler(w http.ResponseWriter, r *http.Request) {
+var transferConsumerSuspensionHandler = dspAuth(consumerTransferAuthErrors, serveTransferConsumerSuspension)
+
+func serveTransferConsumerSuspension(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeTransferError(w, status, "", consumerPid, code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -279,17 +283,18 @@ func transferConsumerSuspensionHandler(w http.ResponseWriter, r *http.Request) {
 // transferConsumerTerminationHandler implements
 // POST /:callback/transfers/:consumerPid/termination (Transfer
 // Termination Message) per the Consumer Path Bindings.
-func transferConsumerTerminationHandler(w http.ResponseWriter, r *http.Request) {
+var transferConsumerTerminationHandler = dspAuth(consumerTransferAuthErrors, serveTransferConsumerTermination)
+
+func serveTransferConsumerTermination(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeTransferError(w, status, "", consumerPid, code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 

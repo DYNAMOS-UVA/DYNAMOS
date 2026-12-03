@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/DYNAMOS-UVA/DYNAMOS/pkg/catalog"
 )
@@ -41,48 +40,14 @@ func writeCatalogError(w http.ResponseWriter, status int, code string, reason st
 	})
 }
 
-// errMissingAuthorization: the request has no Authorization header.
-var errMissingAuthorization = errors.New("no Authorization header")
-
-// participantFromRequest verifies the request's DAT and returns the
-// participant DID. Each failure is logged here, because the DSP response
-// does not say why (see participantAuthError).
-func participantFromRequest(r *http.Request) (string, error) {
-	auth := r.Header.Get("Authorization")
-	if auth == "" {
-		logger.Sugar().Infow("participantFromRequest: no Authorization header", "path", r.URL.Path)
-		return "", errMissingAuthorization
-	}
-	token := strings.TrimPrefix(auth, "Bearer ")
-	participant, err := verifyDAT(token)
-	if err != nil {
-		// Logged here: the DSP response does not tell a missing header
-		// from a rejected token, so this log is the only trace of why a
-		// token was refused (issue #94).
-		logger.Sugar().Infow("participantFromRequest: DAT verification failed", "path", r.URL.Path, "error", err)
-		return "", err
-	}
-	return participant, nil
-}
-
-// participantAuthError gives the DSP error for a participantFromRequest
-// failure. When the DID document cannot be fetched now, the token may be
-// valid, so the answer is 503 and the participant can try again. Every
-// other failure is the same 401, so a caller cannot tell a missing header
-// from a rejected token.
-func participantAuthError(err error) (status int, code, message string) {
-	if errors.Is(err, ErrDIDUnavailable) {
-		return http.StatusServiceUnavailable, "identity-unavailable", "The identity of the requesting participant cannot be verified now. Try again later."
-	}
-	return http.StatusUnauthorized, "missing-authorization", "An Authorization header identifying the requesting participant is required."
-}
-
 // catalogRequestHandler implements POST /catalog/request per the DSP Catalog
 // HTTPS Binding (docs/catalog/spec-reference/specifications/catalog.binding.https.md):
 // reads the incoming Catalog Request Message, resolves the requesting
 // participant, and returns the DCAT-compliant JSON-LD Catalog built from the
 // config loaded at startup (see loadCatalogConfig in main.go).
-func catalogRequestHandler(w http.ResponseWriter, r *http.Request) {
+var catalogRequestHandler = dspAuth(catalogAuthErrors, serveCatalogRequest)
+
+func serveCatalogRequest(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
@@ -96,10 +61,9 @@ func catalogRequestHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeCatalogError(w, status, code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeCatalogError(w, http.StatusUnauthorized, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -128,15 +92,16 @@ func catalogRequestHandler(w http.ResponseWriter, r *http.Request) {
 // type alongside Catalog Request (catalogRequestHandler above). Resolves the
 // requesting participant the same way, then returns the single Dataset
 // matching :id if it's visible to them, or a CatalogError otherwise.
-func catalogDatasetHandler(w http.ResponseWriter, r *http.Request) {
+var catalogDatasetHandler = dspAuth(catalogAuthErrors, serveCatalogDataset)
+
+func serveCatalogDataset(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeCatalogError(w, status, code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeCatalogError(w, http.StatusUnauthorized, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 

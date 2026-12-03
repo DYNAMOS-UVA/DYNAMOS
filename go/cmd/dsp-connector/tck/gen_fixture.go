@@ -32,7 +32,7 @@ import (
 )
 
 // fixtureDID is the identity this fixture proves - the whole point of a DAT
-// (see dat_verification.go) is that the verified participant *is* this DID,
+// (see pkg/auth/dat) is that the verified participant *is* this DID,
 // not a claim read out of it. The seed programs in this directory key the
 // TCK's Relations entries by exactly this string.
 const fixtureDID = "did:web:localhost%3A9999"

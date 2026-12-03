@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -9,25 +10,36 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DYNAMOS-UVA/DYNAMOS/pkg/auth/dat"
 	"github.com/DYNAMOS-UVA/DYNAMOS/pkg/auth/jwtauth"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// Shared DAT test fixtures for catalog_handler_test.go / negotiation_handler_test.go:
-// those tests only care that a given identity string is (or isn't) the
-// verified participant, not about DAT verification itself
-// (dat_verification_test.go owns that, including DID-specific resolver
-// behavior) - so TestMain wires one fixture key for the whole package's
-// test binary (accepting any claimed DID, since these tests aren't
-// exercising DID resolution), and testAuthHeader mints a real signed token
-// asserting whatever identity a test needs as its "iss", replacing what
-// used to be a raw string set directly as the Authorization header.
+// Shared DAT test fixtures. The handler tests only care that a given
+// identity (a DID) is or is not the verified participant, not about DAT
+// verification itself (pkg/auth/dat owns that). So TestMain builds a real
+// dat verifier whose DID resolution returns one fixture key for every DID
+// (testResolver), and testAuthHeader mints a real signed DAT for whatever
+// DID a test needs as its "iss".
 
 var testFixtureKey *ecdsa.PrivateKey
 
 const testInternalIssuerName = "dynamos-dsp-connector"
 
 var testInternalIssuer *jwtauth.Issuer
+
+// testResolver resolves every DID to testFixtureKey. A test can replace it
+// (see withTestResolver).
+var testResolver = func(did string) (crypto.PublicKey, error) {
+	return &testFixtureKey.PublicKey, nil
+}
+
+func withTestResolver(t *testing.T, r func(did string) (crypto.PublicKey, error)) {
+	t.Helper()
+	old := testResolver
+	testResolver = r
+	t.Cleanup(func() { testResolver = old })
+}
 
 // testConnectorDID is this connector's DID in the tests (DAT_AUDIENCE).
 const testConnectorDID = "did:web:dynamos.test:vu"
@@ -50,8 +62,16 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	datResolver = func(did string) (crypto.PublicKey, error) {
-		return &testFixtureKey.PublicKey, nil
+	// The DSP handlers run behind dspAuth with a real dat verifier. Only
+	// the DID resolution is a fixture (testResolver).
+	dspVerifier, err = dat.New(dat.Config{
+		Audiences: []string{testConnectorDID},
+		Resolver: func(_ context.Context, did string) (crypto.PublicKey, error) {
+			return testResolver(did)
+		},
+	})
+	if err != nil {
+		panic(err)
 	}
 	// The internal clients need an issuer, as a configured deployment has.
 	internalKey, err := jwtauth.GenerateKey()
@@ -63,7 +83,6 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	internalTokenIssuer = testInternalIssuer
-	datAudiences = []string{testConnectorDID}
 	os.Exit(m.Run())
 }
 

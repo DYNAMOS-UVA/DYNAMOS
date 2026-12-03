@@ -11,18 +11,19 @@ import "net/http"
 // transfer route (transfer_handler.go) - no bespoke pull token invented for
 // this. The real DCP identity that negotiated and requested the transfer is
 // the same one expected to pull its own result, so this reuses
-// participantFromRequest/fetchTransfer/checkTransferOwnership unchanged.
-func transferResultHandler(w http.ResponseWriter, r *http.Request) {
+// participantFrom/fetchTransfer/checkTransferOwnership unchanged.
+var transferResultHandler = dspAuth(providerTransferAuthErrors, serveTransferResult)
+
+func serveTransferResult(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeTransferError(w, status, providerPid, "", code, msg)
+	participant, ok := participantFrom(r)
+	if !ok {
+		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 

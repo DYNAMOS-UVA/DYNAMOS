@@ -58,8 +58,8 @@ type Negotiation struct {
 	Party       string `json:"party"`
 	// Participant is the other side's identity, captured at creation time -
 	// for a Provider-role negotiation, the external Consumer's DID
-	// (verified from its DAT, see participantFromRequest in
-	// go/cmd/dsp-connector/catalog_handler.go); for a Consumer-role
+	// (verified from its DAT, see participantFrom in
+	// go/cmd/dsp-connector/dsp_auth.go); for a Consumer-role
 	// negotiation, DYNAMOS's own DID. It is always an identity, never a
 	// token: outbound messages carry DYNAMOS's own credential
 	// (ownAuthorization in outbound_delivery.go). negotiation-service never

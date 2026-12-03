@@ -59,7 +59,7 @@ func startFixtureCatalogService(t *testing.T) {
 	mux.HandleFunc("/internal/v1/catalog", func(w http.ResponseWriter, r *http.Request) {
 		participant := r.URL.Query().Get("participant")
 		w.Header().Set("Content-Type", "application/json")
-		if participant != "jorrit.stutterheim@cloudnation.nl" {
+		if participant != "did:web:jorrit.example" {
 			w.WriteHeader(http.StatusNotFound)
 			json.NewEncoder(w).Encode(map[string]string{"code": "participant-not-found", "error": "no relation found"})
 			return
@@ -70,7 +70,7 @@ func startFixtureCatalogService(t *testing.T) {
 	mux.HandleFunc("/internal/v1/catalog/datasets/{id}", func(w http.ResponseWriter, r *http.Request) {
 		participant := r.URL.Query().Get("participant")
 		w.Header().Set("Content-Type", "application/json")
-		if participant != "jorrit.stutterheim@cloudnation.nl" {
+		if participant != "did:web:jorrit.example" {
 			w.WriteHeader(http.StatusNotFound)
 			json.NewEncoder(w).Encode(map[string]string{"code": "participant-not-found", "error": "no relation found"})
 			return
@@ -95,7 +95,7 @@ func TestCatalogRequestHandler_KnownParticipant(t *testing.T) {
 
 	body := `{"@context":["https://w3id.org/dspace/2025/1/context.jsonld"],"@type":"CatalogRequestMessage","filter":[]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog/request", bytes.NewBufferString(body))
-	req.Header.Set("Authorization", testAuthHeader("jorrit.stutterheim@cloudnation.nl"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	catalogRequestHandler(rec, req)
@@ -114,7 +114,7 @@ func TestCatalogRequestHandler_EmptyBodyStillWorks(t *testing.T) {
 	startFixtureCatalogService(t)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog/request", nil)
-	req.Header.Set("Authorization", testAuthHeader("jorrit.stutterheim@cloudnation.nl"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	catalogRequestHandler(rec, req)
@@ -126,7 +126,7 @@ func TestCatalogRequestHandler_UnknownParticipant(t *testing.T) {
 	startFixtureCatalogService(t)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog/request", bytes.NewBufferString("{}"))
-	req.Header.Set("Authorization", testAuthHeader("nobody@example.com"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:nobody.example"))
 	rec := httptest.NewRecorder()
 
 	catalogRequestHandler(rec, req)
@@ -158,6 +158,7 @@ func TestCatalogRequestHandler_WrongMethod(t *testing.T) {
 	startFixtureCatalogService(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/catalog/request", nil)
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	catalogRequestHandler(rec, req)
@@ -170,7 +171,7 @@ func TestCatalogDatasetHandler_KnownDataset(t *testing.T) {
 	startFixtureCatalogService(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/catalog/datasets/urn:dynamos:dataset:VU:wageGap", nil)
-	req.Header.Set("Authorization", testAuthHeader("jorrit.stutterheim@cloudnation.nl"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	req.SetPathValue("id", "urn:dynamos:dataset:VU:wageGap")
 	rec := httptest.NewRecorder()
 
@@ -189,7 +190,7 @@ func TestCatalogDatasetHandler_UnknownDataset(t *testing.T) {
 	startFixtureCatalogService(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/catalog/datasets/urn:dynamos:dataset:VU:nonexistent", nil)
-	req.Header.Set("Authorization", testAuthHeader("jorrit.stutterheim@cloudnation.nl"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	req.SetPathValue("id", "urn:dynamos:dataset:VU:nonexistent")
 	rec := httptest.NewRecorder()
 
@@ -219,6 +220,7 @@ func TestCatalogDatasetHandler_WrongMethod(t *testing.T) {
 	startFixtureCatalogService(t)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog/datasets/urn:dynamos:dataset:VU:wageGap", nil)
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	req.SetPathValue("id", "urn:dynamos:dataset:VU:wageGap")
 	rec := httptest.NewRecorder()
 
@@ -232,7 +234,7 @@ func TestCatalogRequestHandler_MalformedJSON(t *testing.T) {
 	startFixtureCatalogService(t)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog/request", bytes.NewBufferString("{not json"))
-	req.Header.Set("Authorization", testAuthHeader("jorrit.stutterheim@cloudnation.nl"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	catalogRequestHandler(rec, req)
@@ -253,7 +255,7 @@ func TestCatalogRequestHandler_UpstreamError(t *testing.T) {
 	catalogServiceURL = ts.URL
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog/request", bytes.NewBufferString("{}"))
-	req.Header.Set("Authorization", testAuthHeader("jorrit.stutterheim@cloudnation.nl"))
+	req.Header.Set("Authorization", testAuthHeader("did:web:jorrit.example"))
 	rec := httptest.NewRecorder()
 
 	catalogRequestHandler(rec, req)

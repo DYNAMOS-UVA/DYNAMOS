@@ -576,7 +576,6 @@ The four DSP services — `catalog-service`, `dsp-connector`, `negotiation-servi
 
 **dsp-connector**
 
-- `go/cmd/dsp-connector/dat_verification.go:222-227` — this code does not require a token expiry claim. The DYNAMOS team already documented this gap as an accepted, deferred item. Severity: Low.
 - Files under `tck/` and `demo/` call `panic()` in several places. This is acceptable in one-shot scripts. A developer should confirm that these programs never run as long-lived services. Severity: Low.
 
 **negotiation-service**

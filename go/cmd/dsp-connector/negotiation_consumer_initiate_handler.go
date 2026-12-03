@@ -36,15 +36,16 @@ type negotiationConsumerInitiateBody struct {
 // DAT identity now, not the body field, is what makes
 // checkConsumerNegotiationOwnership later succeed instead of wrongly
 // rejecting the real counterparty as a non-owner.
-func negotiationConsumerInitiateHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationConsumerInitiateHandler = dspAuth(providerNegotiationAuthErrors, serveNegotiationConsumerInitiate)
+
+func serveNegotiationConsumerInitiate(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
-	remoteParticipant, authErr := participantFromRequest(r)
-	if authErr != nil {
-		status, code, msg := participantAuthError(authErr)
-		writeNegotiationError(w, status, "", "", code, msg)
+	remoteParticipant, ok := participantFrom(r)
+	if !ok {
+		writeNegotiationError(w, http.StatusUnauthorized, "", "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 	if !mayInitiate(remoteParticipant) {
