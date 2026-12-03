@@ -172,6 +172,13 @@ rmq_apply_broker() {
         fi
     done
 
+    # Set the default queue type of vhost "/" before the export. If it is
+    # not set, RabbitMQ 3.13 exports it as the string "undefined". At the
+    # next boot it loads that string as a queue type, adds
+    # x-queue-type=undefined to each queue declare, and refuses the
+    # redeclare of the existing queues (PRECONDITION_FAILED).
+    rmq_exec rabbitmqctl -q update_vhost_metadata / --default-queue-type classic >/dev/null
+
     if rmq_exec test -f /mnt/definitions.json; then
         rmq_exec rabbitmqctl -q export_definitions /mnt/definitions.json >/dev/null
     fi
