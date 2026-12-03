@@ -31,3 +31,8 @@ const DSPConnectorSubject = "dsp-connector"
 // and operators (who send the Provider-side offer, agreement and
 // FINALIZED steps) hold it.
 const NegotiationServiceScope = "negotiation-service:internal"
+
+// CatalogServiceScope is the scope a service token needs to call the
+// internal API of catalog-service (/internal/v1/catalog/...). dsp-connector
+// holds it; nothing else should.
+const CatalogServiceScope = "catalog-service:internal"

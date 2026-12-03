@@ -33,6 +33,7 @@
 #                             dsp-connector.pub.pem             verifies internal API callers
 #   negotiation-service       dsp-connector.pub.pem             verifies internal API callers
 #                             dev-operator-token                operator token (Tilt only)
+#   catalog-service           dsp-connector.pub.pem             verifies internal API callers
 #   api-gateway               transfer-process-service.pub.pem
 #                             dev-user-token
 #   dsp-connector             dsp-connector.key.pem             signs internal service tokens
@@ -75,6 +76,11 @@ NEGOTIATION_SERVICES=(
     negotiation-service/negotiation-service-vu
     negotiation-service/negotiation-service-surf
 )
+CATALOG_SERVICES=(
+    catalog-service/catalog-service-uva
+    catalog-service/catalog-service-vu
+    catalog-service/catalog-service-surf
+)
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -114,7 +120,8 @@ verifiers_of() {
             echo "transfer-process-service/transfer-process-service-uva" \
                  "transfer-process-service/transfer-process-service-vu" \
                  "transfer-process-service/transfer-process-service-surf" \
-                 "${NEGOTIATION_SERVICES[@]}" ;;
+                 "${NEGOTIATION_SERVICES[@]}" \
+                 "${CATALOG_SERVICES[@]}" ;;
         dev-user-token) echo "api-gateway/api-gateway" ;;
         dev-operator-token) echo "orchestrator/orchestrator" "${NEGOTIATION_SERVICES[@]}" ;;
     esac
@@ -217,6 +224,8 @@ apply_all() {
     apply_secret negotiation-service \
         "dsp-connector.pub.pem=${STAGE}/dsp-connector.pub.pem" \
         "dev-operator-token=$(f dev-operator-token)"
+    apply_secret catalog-service \
+        "dsp-connector.pub.pem=${STAGE}/dsp-connector.pub.pem"
     apply_secret api-gateway \
         "transfer-process-service.pub.pem=${STAGE}/transfer-process-service.pub.pem" \
         "dev-user-token=$(f dev-user-token)"

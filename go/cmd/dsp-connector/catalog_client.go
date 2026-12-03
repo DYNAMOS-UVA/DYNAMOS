@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"time"
 
+	"github.com/DYNAMOS-UVA/DYNAMOS/pkg/api"
 	"github.com/DYNAMOS-UVA/DYNAMOS/pkg/catalog"
 )
 
@@ -18,7 +18,9 @@ var (
 	ErrDatasetNotFound     = errors.New("catalog-service: dataset not found")
 )
 
-var catalogServiceClient = &http.Client{Timeout: 5 * time.Second}
+// catalogServiceClient sends a service token with each call (see
+// internal_auth.go).
+var catalogServiceClient = internalServiceClient(func() string { return catalogServiceAudience }, api.CatalogServiceScope)
 
 // catalogServiceErrorCodes maps catalog-service's internal-API error codes
 // (go/cmd/catalog-service/catalog_handler.go) to this package's sentinels.

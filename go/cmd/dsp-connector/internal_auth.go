@@ -35,6 +35,10 @@ var transferServiceAudience = "transfer-process-service"
 // NEGOTIATION_SERVICE_AUDIENCE overrides it.
 var negotiationServiceAudience = "negotiation-service"
 
+// catalogServiceAudience is the "aud" catalog-service expects.
+// CATALOG_SERVICE_AUDIENCE overrides it.
+var catalogServiceAudience = "catalog-service"
+
 // internalTokenIssuer mints the tokens. configureInternalAuth sets it at
 // startup. Nil makes every internal call fail with errNoInternalIssuer.
 var internalTokenIssuer auth.Issuer
@@ -49,6 +53,9 @@ func configureInternalAuth() {
 	}
 	if v := os.Getenv("NEGOTIATION_SERVICE_AUDIENCE"); v != "" {
 		negotiationServiceAudience = v
+	}
+	if v := os.Getenv("CATALOG_SERVICE_AUDIENCE"); v != "" {
+		catalogServiceAudience = v
 	}
 	iss, err := auth.IssuerFromEnv(internalTokenEnvPrefix)
 	if err != nil {

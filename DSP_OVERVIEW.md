@@ -89,7 +89,7 @@ In production (the `!local` build tag), all four services listen on port 8080. I
 
 `catalog-service` reads catalog and dataset data from etcd for one party. `catalog-service` has no knowledge of the DSP protocol. `catalog-service` replaced `dsp-connector`'s earlier catalog source, which read from a static JSON file.
 
-`catalog-service` has three endpoints. All three endpoints are internal only. None of the three endpoints require authentication.
+`catalog-service` has three endpoints. All three endpoints are internal only. `/health` does not require authentication. The two catalog endpoints require a service token from `dsp-connector` with the scope `catalog-service:internal`. See `docs/development_guide/Auth/Flows.md`.
 
 - `GET /health` — reports service health.
 - `GET /internal/v1/catalog?participant={id}` — returns the full catalog document for one participant.
@@ -349,7 +349,7 @@ The job `dsp-tck-validation` has a 12-minute time limit and runs these steps in 
 1. Check out the repository. Set up Go.
 2. Start a standalone etcd container, using the `quay.io/coreos/etcd` image. The three DSP services under test need only a reachable etcd instance, not a full Kubernetes cluster.
 3. Seed etcd with the CI baseline data, the CN test datasets, and the TP fixture negotiation.
-4. Make an Ed25519 key pair for this run. Start `catalog-service`, `negotiation-service` (with `CONSUMER_AUTO_NEGOTIATE=false`), `transfer-process-service`, and `dsp-connector`, using `go run -tags local`. `dsp-connector` gets the private key and signs a service token for each call to `transfer-process-service` and `negotiation-service`. These two services get the public key and accept only these tokens. Poll each service's `/health` endpoint until it responds.
+4. Make an Ed25519 key pair for this run. Start `catalog-service`, `negotiation-service` (with `CONSUMER_AUTO_NEGOTIATE=false`), `transfer-process-service`, and `dsp-connector`, using `go run -tags local`. `dsp-connector` gets the private key and signs a service token for each call to `catalog-service`, `transfer-process-service` and `negotiation-service`. These three services get the public key and accept only these tokens. Poll each service's `/health` endpoint until it responds.
 5. Serve the fixture DID document over HTTP.
 6. Mint an operator token with the key of the run, and start both auto-responder programs, `tck_auto_responder.go` and `tck_auto_responder_consumer.go`, in the background. They send the token (`NEGOTIATION_SERVICE_TOKEN`) to the `negotiation-service` internal API.
 7. Run the TCK image, filtered to the `dsp-cat,dsp-cn` tags, with a 5-minute time limit. Save the output to a log file.
@@ -541,7 +541,6 @@ A developer must run `setup-demos.sh` before running `dsp-external-consumer-demo
 - Every HTTP-serving service under `go/cmd/` (7 services) starts its HTTP server with `http.ListenAndServe` and sets no read timeout, no write timeout, no idle timeout, and no graceful shutdown handler. A slow client connection can hold a connection open indefinitely. A pod shutdown stops in-flight requests instead of finishing them. Severity: High.
 - `go/cmd/negotiation-service/policy_enforcement.go:111-134` and `go/cmd/orchestrator/etcd_config.go:72-83` both read, then write, the same etcd key with no transaction. Two negotiations that finalize for the same party at the same time can overwrite each other's data. Severity: High.
 - Every legacy HTTP service sets a wildcard CORS origin and allows the `Authorization` header. Combined with finding 1 above, a request from any origin can reach these services with a credential that these services never actually check. Severity: Medium.
-- `catalog-service`, `negotiation-service`, and `transfer-process-service` check no application-level credential on their internal APIs. These services rely on network isolation alone. Severity: Medium.
 - Each of the shared packages `api`, `etcd`, `lib`, `mschain`, and `msinit` builds its own separate logger, through its own local/production build-tag pair, instead of sharing one logger. One package skips this split entirely. One package has the split, but its production setting does not lower the log level as intended. Severity: Medium.
 - The `.proto` files carry no version number and no automated check for a breaking change. Severity: Medium.
 - All 10 generated Go files under `go/pkg/proto/` import an older, deprecated compatibility package instead of the current package. Severity: Medium.
@@ -565,7 +564,7 @@ The four DSP services — `catalog-service`, `dsp-connector`, `negotiation-servi
 - `go/cmd/api-gateway/config_local.go` — this file is missing required configuration fields. A build with the `local` tag fails. CI already excludes this build as a known gap. Severity: Medium.
 - `go/cmd/api-gateway/requests.go:169-216` — this code starts one goroutine per provider, with no limit and no explicit timeout. Severity: Low.
 
-**catalog-service** — this review found no independent issues beyond the shared internal-authentication finding above. This service has clear error handling and test coverage.
+**catalog-service** — this review found no issues in this service. This service has clear error handling and test coverage.
 
 **dsp-connector**
 

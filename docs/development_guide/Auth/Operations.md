@@ -10,7 +10,7 @@ The files are in `.dev/auth` (git ignores this directory). `AUTH_KEYS_DIR` chang
 |------|-----|
 | `orchestrator.key.pem`, `orchestrator.pub.pem` | The orchestrator signs job tokens. The agents verify them. |
 | `transfer-process-service.key.pem`, `.pub.pem` | transfer-process-service signs participant tokens. api-gateway verifies them. |
-| `dsp-connector.key.pem`, `.pub.pem` | dsp-connector signs service tokens for the internal APIs. transfer-process-service and negotiation-service verify them. |
+| `dsp-connector.key.pem`, `.pub.pem` | dsp-connector signs service tokens for the internal APIs. catalog-service, transfer-process-service and negotiation-service verify them. |
 | `dev-user-token`, `dev-operator-token` | Tokens for the `static-dev` provider (Tilt only). |
 | `rabbitmq/<user>.password` | One RabbitMQ password for each user. |
 
@@ -24,6 +24,7 @@ The Secret `dynamos-auth` (mounted at `/etc/dynamos/auth`):
 | `api-gateway` | `transfer-process-service.pub.pem`, `dev-user-token` |
 | `dsp-connector` | `dsp-connector.key.pem` |
 | `negotiation-service` | `dsp-connector.pub.pem`, `dev-operator-token` |
+| `catalog-service` | `dsp-connector.pub.pem` |
 
 The Secret `dynamos-rabbitmq` (read by the sidecars as `AMQ_PASSWORD`):
 
@@ -86,7 +87,7 @@ If `rotate` stops before it is complete, run it again. It continues from the ste
 |-----|-----------|--------|
 | `orchestrator` | `uva`, `vu`, `surf` | `orchestrator` |
 | `transfer-process-service` | `api-gateway` | the three transfer-process-service deployments |
-| `dsp-connector` | the three transfer-process-service and the three negotiation-service deployments | the three dsp-connector deployments |
+| `dsp-connector` | the three catalog-service, the three transfer-process-service and the three negotiation-service deployments | the three dsp-connector deployments |
 
 Dev tokens and RabbitMQ passwords have no overlap:
 
@@ -95,11 +96,17 @@ Dev tokens and RabbitMQ passwords have no overlap:
 
 ## Run the DSP services without Kubernetes
 
-transfer-process-service and negotiation-service do not start without `AUTH_PROVIDERS`, and dsp-connector does not start without `TOKEN_ISSUER_PROVIDER`. This is also true for `go run -tags local`. To run them on your computer (for example for the DSP TCK), make a key pair and give each service its half:
+catalog-service, transfer-process-service and negotiation-service do not start without `AUTH_PROVIDERS`, and dsp-connector does not start without `TOKEN_ISSUER_PROVIDER`. This is also true for `go run -tags local`. To run them on your computer (for example for the DSP TCK), make a key pair and give each service its half:
 
 ```bash
 cd go
 go run ./cmd/authtool keygen -name dsp-connector -out ../.dev/auth-local
+
+AUTH_PROVIDERS=jwt \
+AUTH_JWT_ISSUER=dynamos-dsp-connector \
+AUTH_JWT_AUDIENCE=catalog-service \
+AUTH_JWT_PUBLIC_KEY_FILES=../.dev/auth-local/dsp-connector.pub.pem \
+DATA_STEWARD_NAME=VU go run -tags local ./cmd/catalog-service
 
 AUTH_PROVIDERS=jwt \
 AUTH_JWT_ISSUER=dynamos-dsp-connector \
@@ -162,6 +169,8 @@ To open the management UI, run `./dynamos-dev.sh tokens`, then log in as `dynamo
 | A pod stays in `ContainerCreating` with `secret "dynamos-auth" not found` | Run `scripts/auth-secrets.sh` (or `./dynamos-dev.sh up`). |
 | `401` from api-gateway or the orchestrator | The token is missing, expired, from another issuer, or for another audience. The service log has the reason (never the token). |
 | dsp-connector: `transfer-process-service returned 401` | transfer-process-service does not trust the key of dsp-connector. Run `scripts/auth-secrets.sh`, then restart the transfer-process-service pods. |
+| dsp-connector: `catalog-service returned 401` | catalog-service does not trust the key of dsp-connector. Run `scripts/auth-secrets.sh`, then restart the catalog-service pods. |
+| `403` from catalog-service | The token is not a service token, or it does not have the scope `catalog-service:internal`. Only dsp-connector can call the internal API. |
 | `403` from transfer-process-service | The token is not a service token, or it does not have the scope `transfer-process-service:internal`. Only dsp-connector can call the internal API. |
 | `401` or `403` from negotiation-service | The token is missing, from another issuer, for another audience, a `participant` token, or without the scope `negotiation-service:internal`. In Tilt, operators use `$DYNAMOS_OPERATOR_TOKEN`. |
 | `403 forbidden` from `/negotiations/initiate` or `/transfers/initiate` | The DID of the caller is not in `CONSUMER_INITIATORS` of dsp-connector (Helm value `consumerInitiators`). The default list is empty. |

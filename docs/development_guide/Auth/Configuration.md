@@ -76,9 +76,10 @@ The provider works only in a binary built with `-tags authdev`. In other builds 
 | orchestrator | `TOKEN_ISSUER` | Job tokens for the agents | `jwt`, key `/etc/dynamos/auth/orchestrator.key.pem` |
 | api-gateway | `AUTH` | Callers of the public API | `jwt` for transfer-process-service tokens. Add `oidc` for end users. Tilt adds `static-dev`. |
 | agent | `AUTH` | Job tokens from the orchestrator | `jwt`, key `/etc/dynamos/auth/orchestrator.pub.pem`. The audience defaults to `DATA_STEWARD_NAME`. |
+| catalog-service | `AUTH` | Callers of the internal API (dsp-connector only) | `jwt`, key `/etc/dynamos/auth/dsp-connector.pub.pem`, audience `catalog-service` |
 | transfer-process-service | `AUTH` | Callers of the internal API (dsp-connector only) | `jwt`, key `/etc/dynamos/auth/dsp-connector.pub.pem`, audience `transfer-process-service` |
 | transfer-process-service | `TOKEN_ISSUER` | Participant tokens for api-gateway | `jwt`, key `/etc/dynamos/auth/transfer-process-service.key.pem` |
-| dsp-connector | `TOKEN_ISSUER` | Service tokens for the internal APIs of transfer-process-service and negotiation-service | `jwt`, key `/etc/dynamos/auth/dsp-connector.key.pem` |
+| dsp-connector | `TOKEN_ISSUER` | Service tokens for the internal APIs of catalog-service, transfer-process-service and negotiation-service | `jwt`, key `/etc/dynamos/auth/dsp-connector.key.pem` |
 | negotiation-service | `AUTH` | Callers of the internal API (dsp-connector, operators) | `jwt`, key `/etc/dynamos/auth/dsp-connector.pub.pem`, audience `negotiation-service`. Add `oidc` for operators. Tilt adds `static-dev`. |
 
 Other variables:
@@ -88,6 +89,7 @@ Other variables:
 | `ORCHESTRATOR_READ_SCOPE` | orchestrator | Scope for reads. Default `orchestrator:read`. |
 | `ORCHESTRATOR_WRITE_SCOPE` | orchestrator | Scope for writes. Default `orchestrator:write`. |
 | `GATEWAY_TOKEN_AUDIENCE` | transfer-process-service | `aud` of its tokens. Default `api-gateway`. |
+| `CATALOG_SERVICE_AUDIENCE` | dsp-connector | `aud` of its tokens for catalog-service. Default `catalog-service`. It must be in `AUTH_JWT_AUDIENCE` of catalog-service. |
 | `TRANSFER_SERVICE_AUDIENCE` | dsp-connector | `aud` of its tokens for transfer-process-service. Default `transfer-process-service`. It must be in `AUTH_JWT_AUDIENCE` of transfer-process-service. |
 | `CONSUMER_INITIATORS` | dsp-connector | Comma-separated DIDs that may call `/negotiations/initiate` and `/transfers/initiate`. Empty (default): both refuse every caller. Helm value `consumerInitiators`. |
 | `NEGOTIATION_SERVICE_AUDIENCE` | dsp-connector | `aud` of its tokens for negotiation-service. Default `negotiation-service`. It must be in `AUTH_JWT_AUDIENCE` of negotiation-service. |
@@ -97,7 +99,7 @@ Other variables:
 
 ## Helm values
 
-The charts `orchestrator`, `api-gateway`, `agents`, `thirdparty`, `transfer-process-service`, `dsp-connector` and `negotiation-service` have the same auth values (`templates/_auth.tpl`):
+The charts `orchestrator`, `api-gateway`, `agents`, `thirdparty`, `transfer-process-service`, `dsp-connector`, `negotiation-service` and `catalog-service` have the same auth values (`templates/_auth.tpl`):
 
 ```yaml
 auth:
@@ -115,7 +117,7 @@ auth:
 corsAllowedOrigins: ""
 ```
 
-When `devToken.enabled` is `true`, the chart adds `static-dev` to `AUTH_PROVIDERS` and reads the token from the Secret. The `_auth.tpl` file is the same in all seven charts. Change all copies together.
+When `devToken.enabled` is `true`, the chart adds `static-dev` to `AUTH_PROVIDERS` and reads the token from the Secret. The `_auth.tpl` file is the same in all eight charts. Change all copies together.
 
 ## Production example
 

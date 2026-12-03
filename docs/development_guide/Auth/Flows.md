@@ -62,25 +62,26 @@ sequenceDiagram
     Note over G: then the same steps as flow 1
 ```
 
-dsp-connector mints a new service token for each call to the internal API of transfer-process-service or negotiation-service (`go/cmd/dsp-connector/internal_auth.go`). Each service gets its own audience and scope, so a token for one service does not work at the other:
+dsp-connector mints a new service token for each call to the internal API of catalog-service, transfer-process-service or negotiation-service (`go/cmd/dsp-connector/internal_auth.go`). Each service gets its own audience and scope, so a token for one service does not work at another:
 
-| Claim | transfer-process-service | negotiation-service |
-|-------|--------------------------|---------------------|
-| `iss` | `dynamos-dsp-connector` | `dynamos-dsp-connector` |
-| `aud` | `transfer-process-service` (`TRANSFER_SERVICE_AUDIENCE`) | `negotiation-service` (`NEGOTIATION_SERVICE_AUDIENCE`) |
-| `sub` | `dsp-connector` | `dsp-connector` |
-| `kind` | `service` | `service` |
-| `scope` | `transfer-process-service:internal` | `negotiation-service:internal` |
-| `exp` | 1 minute after issue | 1 minute after issue |
+| Claim | catalog-service | transfer-process-service | negotiation-service |
+|-------|-----------------|--------------------------|---------------------|
+| `iss` | `dynamos-dsp-connector` | `dynamos-dsp-connector` | `dynamos-dsp-connector` |
+| `aud` | `catalog-service` (`CATALOG_SERVICE_AUDIENCE`) | `transfer-process-service` (`TRANSFER_SERVICE_AUDIENCE`) | `negotiation-service` (`NEGOTIATION_SERVICE_AUDIENCE`) |
+| `sub` | `dsp-connector` | `dsp-connector` | `dsp-connector` |
+| `kind` | `service` | `service` | `service` |
+| `scope` | `catalog-service:internal` | `transfer-process-service:internal` | `negotiation-service:internal` |
+| `exp` | 1 minute after issue | 1 minute after issue | 1 minute after issue |
 
 The internal APIs use one rule (`go/pkg/auth/internalapi`). `/health` does not need a token. Every other path needs a valid token with the scope of the service and an allowed kind. The service answers 401 without a valid token and 403 for a token of another kind or without the scope.
 
 | Service | Allowed kinds | Callers |
 |---------|---------------|---------|
+| catalog-service | `service` | dsp-connector |
 | transfer-process-service | `service` | dsp-connector |
 | negotiation-service | `service`, `user` | dsp-connector, operators |
 
-A `participant` token never reaches an internal API, because these APIs trust their caller for the participant of a transfer or negotiation.
+A `participant` token never reaches an internal API, because these APIs trust their caller for the participant of a catalog request, a transfer or a negotiation.
 
 transfer-process-service mints this token (`go/cmd/transfer-process-service/gateway_auth.go`):
 
@@ -110,8 +111,6 @@ On the Provider side, negotiation-service does not send the offer, the agreement
 - The caller sends a DAT. dsp-connector verifies it, and the DID must be in `CONSUMER_INITIATORS`. When the list is empty (the default), both endpoints answer `403` to every caller.
 - `/transfers/initiate` also requires that the caller started the negotiation.
 - DYNAMOS stores the verified DID, never the caller's token. The outbound messages carry DYNAMOS's own credential: an STS token, else `PARTY_DAT`.
-
-> The internal API of catalog-service does not authenticate its callers yet. See the known limits in the [README](./README.md#known-limits).
 
 ## 3. Orchestrator API (operators and tools)
 
