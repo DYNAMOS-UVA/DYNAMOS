@@ -6,7 +6,12 @@
     "users": [],
     "vhosts": [
         {
-            "name": "/"
+            "name": "/",
+            "metadata": {
+                "description": "",
+                "tags": [],
+                "default_queue_type": "classic"
+            }
         }
     ],
     "permissions": [],
