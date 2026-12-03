@@ -47,6 +47,7 @@ func main() {
 	configureInternalAuth()
 	configureConsumerInitiators()
 	configureDATRules()
+	configureDIDWeb()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", healthHandler)

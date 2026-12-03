@@ -72,6 +72,19 @@ dsp-connector accepts a DAT only when all of these are true (`go/cmd/dsp-connect
 
 The claim checks come first, so a token that breaks a rule does not cause a DID document fetch.
 
+The DID document fetch (`go/cmd/dsp-connector/did_web.go`) is limited:
+
+- dsp-connector fetches only from hosts in `DID_WEB_ALLOWED_HOSTS`. An entry is the decoded did:web host segment (`host` or `host:port`), or `*.example.com` for every subdomain on the default port. When the list is empty, every DAT is refused and nothing is fetched.
+- One fetch has a total timeout of `DID_WEB_TIMEOUT` (default `5s`), with shorter dial and TLS timeouts. dsp-connector does not follow redirects and reads at most 64 KiB.
+- The `id` of the document must be the DID.
+
+| DID document fetch | Answer of the DSP endpoint |
+|--------------------|----------------------------|
+| Host not allowed, `404` or another `4xx`, a redirect, a bad or too large document | `401` `missing-authorization` |
+| Host not reachable, timeout, `5xx` or `429` | `503` `identity-unavailable`. The token can be valid, so the participant can try again. |
+
+The `dat` auth provider gives `auth.ErrUnavailable` for the second row.
+
 dsp-connector mints a new service token for each call to the internal API of catalog-service, transfer-process-service or negotiation-service (`go/cmd/dsp-connector/internal_auth.go`). Each service gets its own audience and scope, so a token for one service does not work at another:
 
 | Claim | catalog-service | transfer-process-service | negotiation-service |
@@ -104,7 +117,7 @@ transfer-process-service mints this token (`go/cmd/transfer-process-service/gate
 | `scope` | `gateway:requestApproval` |
 | `exp` | 2 minutes after issue |
 
-api-gateway accepts a token of kind `service` or `participant` only when it has the scope `gateway:requestApproval`.
+api-gateway accepts a token of kind `service` or `participant` only when it has the scope `gateway:requestApproval`. A `participant` token must also have a DID as its subject (`did:<method>:<id>`, `api.ValidParticipantDID`). The agreements of end users are keyed by their user names, so a participant token with a user name as subject would act for that user. transfer-process-service does not mint a participant token for a participant that is not a DID.
 
 ### Network layer (Linkerd)
 

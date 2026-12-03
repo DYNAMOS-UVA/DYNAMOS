@@ -42,6 +42,14 @@ spec:
         - name: DAT_MAX_LIFETIME
           value: {{ . | quote }}
         {{- end }}
+        {{- with .Values.didWebAllowedHosts }}
+        - name: DID_WEB_ALLOWED_HOSTS
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.didWebTimeout }}
+        - name: DID_WEB_TIMEOUT
+          value: {{ . | quote }}
+        {{- end }}
         {{- if .Values.didWebScheme }}
         - name: DID_WEB_SCHEME
           value: {{ .Values.didWebScheme | quote }}

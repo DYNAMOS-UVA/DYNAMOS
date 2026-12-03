@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -19,10 +20,9 @@ const datProviderName = "dat"
 // participantFromRequest; moving them onto auth.Middleware, and moving
 // this provider into pkg/auth, is a later step.
 //
-// Known limit: verifyDAT wraps every failure, including a DID document
-// fetch failure, in ErrDATInvalid, so this adapter cannot tell an
-// unreachable DID host (auth.ErrUnavailable) from a bad token. Both
-// answer auth.ErrInvalidCredentials.
+// A DID document that cannot be fetched now (ErrDIDUnavailable) answers
+// auth.ErrUnavailable (503); every other failure answers
+// auth.ErrInvalidCredentials (401).
 func init() {
 	auth.Register(datProviderName, func(auth.Settings) (auth.Verifier, error) {
 		return datVerifier{}, nil
@@ -47,6 +47,9 @@ func (datVerifier) Verify(_ context.Context, token string) (auth.Principal, erro
 	}
 
 	did, err := verifyDAT(token)
+	if errors.Is(err, ErrDIDUnavailable) {
+		return auth.Principal{}, fmt.Errorf("%w: %v", auth.ErrUnavailable, err)
+	}
 	if err != nil {
 		return auth.Principal{}, fmt.Errorf("%w: %v", auth.ErrInvalidCredentials, err)
 	}

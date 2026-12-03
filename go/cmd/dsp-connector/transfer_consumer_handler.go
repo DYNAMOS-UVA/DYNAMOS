@@ -111,9 +111,10 @@ func transferConsumerGetHandler(w http.ResponseWriter, r *http.Request) {
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeTransferError(w, status, "", consumerPid, code, msg)
 		return
 	}
 
@@ -144,9 +145,10 @@ func transferConsumerStartHandler(w http.ResponseWriter, r *http.Request) {
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeTransferError(w, status, "", consumerPid, code, msg)
 		return
 	}
 
@@ -189,9 +191,10 @@ func transferConsumerCompletionHandler(w http.ResponseWriter, r *http.Request) {
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeTransferError(w, status, "", consumerPid, code, msg)
 		return
 	}
 
@@ -234,9 +237,10 @@ func transferConsumerSuspensionHandler(w http.ResponseWriter, r *http.Request) {
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeTransferError(w, status, "", consumerPid, code, msg)
 		return
 	}
 
@@ -282,9 +286,10 @@ func transferConsumerTerminationHandler(w http.ResponseWriter, r *http.Request) 
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeTransferError(w, status, "", consumerPid, code, msg)
 		return
 	}
 

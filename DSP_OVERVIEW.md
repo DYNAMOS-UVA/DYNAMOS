@@ -173,6 +173,8 @@ Two endpoints stay outside `/api/v1`: `/health` and `/.well-known/dspace-version
 
 A token that breaks one of these rules gets `401`, and `dsp-connector` does not fetch the DID document.
 
+`dsp-connector` fetches DID documents only from the hosts in `DID_WEB_ALLOWED_HOSTS` (Helm value `didWebAllowedHosts`). When the list is empty, `dsp-connector` refuses every DAT. One fetch has a timeout of `DID_WEB_TIMEOUT` (default 5 seconds). `dsp-connector` does not follow redirects and reads at most 64 KiB. The `id` of the document must be the DID. When the DID host cannot be reached, times out, or answers `5xx` or `429`, the DSP endpoint answers `503` with the code `identity-unavailable`, because the token can be valid. Every other failure answers `401`.
+
 `dsp-connector` uses the verified DID itself as the participant's identity. `dsp-connector` does not read an identity claim from an embedded credential. `dsp-connector` uses this DID as the lookup key in DYNAMOS's `Relations` map.
 
 `dsp-connector` uses the `https` scheme for DID resolution in production. `dsp-connector` uses the `http` scheme for DID resolution in local and TCK builds, because these environments have no real TLS certificate. Eclipse EDC's own MVD makes the same relaxation for local testing.
@@ -356,7 +358,7 @@ The job `dsp-tck-validation` has a 12-minute time limit and runs these steps in 
 2. Start a standalone etcd container, using the `quay.io/coreos/etcd` image. The three DSP services under test need only a reachable etcd instance, not a full Kubernetes cluster.
 3. Seed etcd with the CI baseline data, the CN test datasets, and the TP fixture negotiation.
 4. Make an Ed25519 key pair for this run. Start `catalog-service`, `negotiation-service` (with `CONSUMER_AUTO_NEGOTIATE=false`), `transfer-process-service`, and `dsp-connector`, using `go run -tags local`. `dsp-connector` gets the private key and signs a service token for each call to `catalog-service`, `transfer-process-service` and `negotiation-service`. These three services get the public key and accept only these tokens. Poll each service's `/health` endpoint until it responds.
-5. Make the fixture identity with `gen_fixture.go` (a DAT for `did:web:localhost%3A8090`, valid for 20 minutes), and serve its DID document over HTTP. `dsp-connector` gets `DAT_AUDIENCE=did:web:localhost%3A8090`.
+5. Make the fixture identity with `gen_fixture.go` (a DAT for `did:web:localhost%3A8090`, valid for 20 minutes), and serve its DID document over HTTP. `dsp-connector` gets `DAT_AUDIENCE=did:web:localhost%3A8090` and `DID_WEB_ALLOWED_HOSTS=localhost:9999`.
 6. Mint an operator token with the key of the run, and start both auto-responder programs, `tck_auto_responder.go` and `tck_auto_responder_consumer.go`, in the background. They send the token (`NEGOTIATION_SERVICE_TOKEN`) to the `negotiation-service` internal API.
 7. Run the TCK image, filtered to the `dsp-cat,dsp-cn` tags, with a 5-minute time limit. Save the output to a log file.
 8. Run the TCK image a second time, filtered to the `dsp-tp` tag, in the background. Poll the log file for the success line for `TP:03-02`, which normally appears within a few seconds. Stop this container as soon as that line appears, instead of waiting for the other Transfer Process tests to time out. Apply a 90-second safety limit as a backstop.
@@ -385,7 +387,7 @@ The DYNAMOS team split these two workflows on purpose. The `backend-tests.yml` w
 
 ### 4.5 Working with the TCK Locally
 
-**To run a full local TCK pass:** start etcd, either as a standalone container or as part of the full local development cluster. Start the four services with `DATA_STEWARD_NAME=VU` set, and `dsp-connector` also with `DAT_AUDIENCE=did:web:localhost%3A8090`. Add `CONSUMER_AUTO_NEGOTIATE=false` on `negotiation-service` if testing the Consumer-role group specifically. Seed etcd with `seed_cn_datasets.go` and `seed_tp_negotiation.go`. Start both auto-responder programs. Then run `./run-tck.sh` from the directory `go/cmd/dsp-connector/tck/`.
+**To run a full local TCK pass:** start etcd, either as a standalone container or as part of the full local development cluster. Start the four services with `DATA_STEWARD_NAME=VU` set, and `dsp-connector` also with `DAT_AUDIENCE=did:web:localhost%3A8090` and `DID_WEB_ALLOWED_HOSTS=localhost:9999`. Add `CONSUMER_AUTO_NEGOTIATE=false` on `negotiation-service` if testing the Consumer-role group specifically. Seed etcd with `seed_cn_datasets.go` and `seed_tp_negotiation.go`. Start both auto-responder programs. Then run `./run-tck.sh` from the directory `go/cmd/dsp-connector/tck/`.
 
 **To reproduce a CI failure locally:** use the standalone-etcd setup, because this setup matches CI exactly. Start etcd directly with `docker run`. Run `ci_seed_baseline.go` first. Then follow the same seed, service-start, and auto-responder steps as a full local pass. Run `./run-tck.sh`. Check the resulting log against `ci-expected-passing.txt` with `ci-check-results.sh`.
 

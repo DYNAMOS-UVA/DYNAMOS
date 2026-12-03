@@ -223,9 +223,10 @@ func negotiationRequestInitHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, "", "", code, msg)
 		return
 	}
 
@@ -268,9 +269,10 @@ func negotiationGetHandler(w http.ResponseWriter, r *http.Request) {
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, providerPid, "", code, msg)
 		return
 	}
 
@@ -296,9 +298,10 @@ func negotiationRequestHandler(w http.ResponseWriter, r *http.Request) {
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, providerPid, "", code, msg)
 		return
 	}
 
@@ -353,9 +356,10 @@ func negotiationEventsHandler(w http.ResponseWriter, r *http.Request) {
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, providerPid, "", code, msg)
 		return
 	}
 
@@ -415,9 +419,10 @@ func negotiationVerificationHandler(w http.ResponseWriter, r *http.Request) {
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, providerPid, "", code, msg)
 		return
 	}
 
@@ -451,9 +456,10 @@ func negotiationTerminationHandler(w http.ResponseWriter, r *http.Request) {
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, providerPid, "", code, msg)
 		return
 	}
 

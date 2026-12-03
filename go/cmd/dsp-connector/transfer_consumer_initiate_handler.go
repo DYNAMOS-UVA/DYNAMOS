@@ -40,9 +40,10 @@ func transferConsumerInitiateHandler(w http.ResponseWriter, r *http.Request) {
 	// caller as RemoteParticipant (the single-shared-Authorization
 	// convention). Any other participant must not be able to start a
 	// transfer under it.
-	caller, ok := participantFromRequest(r)
-	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, "", "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	caller, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeTransferError(w, status, "", "", code, msg)
 		return
 	}
 	if !mayInitiate(caller) {

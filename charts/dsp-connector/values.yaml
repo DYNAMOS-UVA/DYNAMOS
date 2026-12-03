@@ -29,6 +29,14 @@ datAudience:
 # Longest lifetime of a DAT (Go duration). Empty: 1h.
 datMaxLifetime: ""
 
+# did:web hosts whose DID documents the connector may fetch
+# (comma-separated). An entry is the decoded did:web host segment ("host"
+# or "host:port"), or "*.example.com" for every subdomain on the default
+# port. Empty: the connector refuses every DAT.
+didWebAllowedHosts: ""
+# Timeout of one DID document fetch (Go duration). Empty: 5s.
+didWebTimeout: ""
+
 # Authentication (see templates/_auth.tpl and scripts/auth-secrets.sh).
 # Service tokens this connector sends to the internal APIs of the DSP
 # services. transfer-process-service trusts dsp-connector.pub.pem.

@@ -208,12 +208,12 @@ func TestTransferConsumerAndProvider_DoNotCollide(t *testing.T) {
 	defer provider.Close()
 	stubConsumerNegotiation(t, provider.URL, map[string]string{
 		dsp.ProviderNegotiationKey("urn:example:agreement:1"): negotiationJSON(t, dsp.NegotiationRecord{
-			Kind: dsp.NegotiationKindProvider, ProviderPid: "urn:example:agreement:1", Party: "VU", Participant: "consumer@example.com", State: dsp.NegotiationFinalized,
+			Kind: dsp.NegotiationKindProvider, ProviderPid: "urn:example:agreement:1", Party: "VU", Participant: "did:web:consumer.example.com", State: dsp.NegotiationFinalized,
 		}),
 	})
 
 	providerRoleRec := doTransferRequest(transfersCollectionHandler, http.MethodPost, "/internal/v1/transfers", "",
-		`{"consumerPid":"urn:example:consumer:no-collide","participant":"consumer@example.com","agreementId":"urn:example:agreement:1","format":"dynamos:computeToData","callbackAddress":"https://consumer.example.com/callback"}`)
+		`{"consumerPid":"urn:example:consumer:no-collide","participant":"did:web:consumer.example.com","agreementId":"urn:example:agreement:1","format":"dynamos:computeToData","callbackAddress":"https://consumer.example.com/callback"}`)
 	require.Equal(t, http.StatusCreated, providerRoleRec.Code)
 	providerRoleId := decodeTransfer(t, providerRoleRec).ProviderPid
 

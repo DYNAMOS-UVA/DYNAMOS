@@ -6,15 +6,11 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math/big"
-	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -63,49 +59,6 @@ type didResolverFunc func(did string) (crypto.PublicKey, error)
 
 // datResolver is the active resolver. Overridden in tests.
 var datResolver didResolverFunc = resolveDIDWeb
-
-// resolveDIDWeb implements the did:web method's own URL mapping:
-// did:web:{host%3Aport}:{path...} -> https://{host}:{port}/{path...}/did.json,
-// or https://{host}:{port}/.well-known/did.json with no path segments.
-// Percent-encoding in the host segment (%3A for the port colon) is required
-// by the did:web spec precisely so the host segment can itself contain a
-// colon without being mistaken for another path segment.
-func resolveDIDWeb(did string) (crypto.PublicKey, error) {
-	docURL, err := didWebDocumentURL(did)
-	if err != nil {
-		return nil, err
-	}
-
-	client := http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(docURL)
-	if err != nil {
-		return nil, fmt.Errorf("%w: fetching DID document: %v", ErrDATInvalid, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: DID document fetch returned %d", ErrDATInvalid, resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("%w: reading DID document: %v", ErrDATInvalid, err)
-	}
-
-	var doc struct {
-		VerificationMethod []struct {
-			ID           string `json:"id"`
-			PublicKeyJwk *jwk   `json:"publicKeyJwk"`
-		} `json:"verificationMethod"`
-	}
-	if err := json.Unmarshal(body, &doc); err != nil {
-		return nil, fmt.Errorf("%w: parsing DID document: %v", ErrDATInvalid, err)
-	}
-	if len(doc.VerificationMethod) == 0 || doc.VerificationMethod[0].PublicKeyJwk == nil {
-		return nil, fmt.Errorf("%w: DID document has no usable verificationMethod", ErrDATInvalid)
-	}
-
-	return doc.VerificationMethod[0].PublicKeyJwk.publicKey()
-}
 
 // didWebDocumentURL is the pure did:web -> URL mapping, split out from
 // resolveDIDWeb so it's unit-testable without live HTTP.

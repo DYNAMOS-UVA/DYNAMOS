@@ -93,6 +93,8 @@ Other variables:
 | `TRANSFER_SERVICE_AUDIENCE` | dsp-connector | `aud` of its tokens for transfer-process-service. Default `transfer-process-service`. It must be in `AUTH_JWT_AUDIENCE` of transfer-process-service. |
 | `DAT_AUDIENCE` | dsp-connector | Comma-separated DIDs of this connector. A DAT must have one of them in `aud`. Empty (default): every DAT is refused. Helm value `datAudience.<party>`. |
 | `DAT_MAX_LIFETIME` | dsp-connector | Longest lifetime of a DAT, as a Go duration. Default `1h`. Helm value `datMaxLifetime`. |
+| `DID_WEB_ALLOWED_HOSTS` | dsp-connector | Comma-separated did:web hosts whose DID documents dsp-connector may fetch: `host`, `host:port` or `*.example.com`. Empty (default): every DAT is refused. Helm value `didWebAllowedHosts`. |
+| `DID_WEB_TIMEOUT` | dsp-connector | Timeout of one DID document fetch, as a Go duration. Default `5s`. Helm value `didWebTimeout`. |
 | `CONSUMER_INITIATORS` | dsp-connector | Comma-separated DIDs that may call `/negotiations/initiate` and `/transfers/initiate`. Empty (default): both refuse every caller. Helm value `consumerInitiators`. |
 | `NEGOTIATION_SERVICE_AUDIENCE` | dsp-connector | `aud` of its tokens for negotiation-service. Default `negotiation-service`. It must be in `AUTH_JWT_AUDIENCE` of negotiation-service. |
 | `CORS_ALLOWED_ORIGINS` | orchestrator, api-gateway, agent | Comma-separated browser origins (`scheme://host[:port]`). Empty: no CORS headers. |

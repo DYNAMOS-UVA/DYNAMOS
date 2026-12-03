@@ -56,7 +56,10 @@ func logAuthFailure(w http.ResponseWriter, r *http.Request, err error) {
 // themselves. Service and participant tokens (for example from
 // transfer-process-service for a DSP participant) must also carry
 // api.GatewayRequestScope, so a service token minted for some other
-// purpose cannot start jobs.
+// purpose cannot start jobs. A participant token must have a DID as its
+// subject: the agreements of end users are keyed by their user names, so
+// a participant token with a user name as subject would act for that
+// user.
 func requestingUser(ctx context.Context) (string, error) {
 	p, ok := auth.PrincipalFrom(ctx)
 	if !ok {
@@ -64,6 +67,9 @@ func requestingUser(ctx context.Context) (string, error) {
 	}
 	if p.Kind != auth.KindUser && !p.HasScope(api.GatewayRequestScope) {
 		return "", fmt.Errorf("%w: %s token lacks scope %q", auth.ErrForbidden, p.Kind, api.GatewayRequestScope)
+	}
+	if p.Kind == auth.KindParticipant && !api.ValidParticipantDID(p.Subject) {
+		return "", fmt.Errorf("%w: participant token subject is not a DID", auth.ErrForbidden)
 	}
 	return p.Subject, nil
 }

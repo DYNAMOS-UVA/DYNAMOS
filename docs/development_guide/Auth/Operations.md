@@ -124,6 +124,7 @@ TOKEN_ISSUER_PROVIDER=jwt \
 TOKEN_ISSUER_JWT_ISSUER=dynamos-dsp-connector \
 TOKEN_ISSUER_JWT_PRIVATE_KEY_FILE=../.dev/auth-local/dsp-connector.key.pem \
 DAT_AUDIENCE='did:web:localhost%3A8090' \
+DID_WEB_ALLOWED_HOSTS=localhost:9999 \
 DATA_STEWARD_NAME=VU go run -tags local ./cmd/dsp-connector
 ```
 
@@ -177,6 +178,10 @@ To open the management UI, run `./dynamos-dev.sh tokens`, then log in as `dynamo
 | `403` from catalog-service, negotiation-service or transfer-process-service, and the service log has no `internal API request rejected` line | The Linkerd proxy refused the caller: its mesh identity is not in `meshPolicy.allowedClients`. Only dsp-connector can call these services in the cluster. Use `kubectl port-forward` for manual calls. |
 | `401` from a DSP endpoint of dsp-connector for every participant | `DAT_AUDIENCE` is empty (dsp-connector logs this at startup). Set `datAudience.<party>` to the DID of this connector. |
 | `401` from a DSP endpoint for one participant, and the dsp-connector log has `token is not for this connector`, `missing exp claim`, `token is expired` or `valid for longer than` | The DAT of the participant breaks a claim rule. The participant must ask its STS for a token with `aud` = the DID of this connector and a short lifetime. A static `PARTY_DAT` from another DYNAMOS must follow the same rules. |
+| `403` from api-gateway, and its log has `participant token subject is not a DID` | A participant token names a user name, not a DID. Only DSP participants (DIDs) get participant tokens. End users need a `user` token from the identity provider. |
+| transfer-process-service: `transfer participant is not a DID` | The transfer record holds a participant that is not a DID, so no job starts. A DSP transfer always has the verified DID of the participant. |
+| `401` from a DSP endpoint, and the dsp-connector log has `not in DID_WEB_ALLOWED_HOSTS` | The DID host of the participant is not allowed. Add it to `didWebAllowedHosts`. An empty list refuses every DAT (dsp-connector logs this at startup). |
+| `503` `identity-unavailable` from a DSP endpoint | dsp-connector could not fetch the DID document of the participant: the host is down, too slow (`DID_WEB_TIMEOUT`), or answers `5xx` or `429`. The log has `DID document unavailable` and the reason. |
 | `403 forbidden` from `/negotiations/initiate` or `/transfers/initiate` | The DID of the caller is not in `CONSUMER_INITIATORS` of dsp-connector (Helm value `consumerInitiators`). The default list is empty. |
 | A remote Provider refuses a Consumer-role message from DYNAMOS (`401`) | negotiation-service or transfer-process-service has no own credential. Set `PARTY_DAT` (or the `STS_*` settings) on both services. DYNAMOS no longer forwards the initiate caller's DAT. |
 | `403` from the orchestrator | The token has no `orchestrator:write` scope (or no `orchestrator:read` scope for a read). |

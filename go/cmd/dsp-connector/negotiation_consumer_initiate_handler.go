@@ -41,9 +41,10 @@ func negotiationConsumerInitiateHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	remoteParticipant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	remoteParticipant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, "", "", code, msg)
 		return
 	}
 	if !mayInitiate(remoteParticipant) {

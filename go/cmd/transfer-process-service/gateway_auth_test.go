@@ -76,3 +76,15 @@ func TestGatewayTokenRequiresParticipant(t *testing.T) {
 	_, err := gatewayToken(context.Background(), "")
 	assert.Error(t, err)
 }
+
+// TestGatewayTokenRequiresDIDParticipant: api-gateway refuses a
+// participant token without a DID subject, so none is minted.
+func TestGatewayTokenRequiresDIDParticipant(t *testing.T) {
+	for _, participant := range []string{"consumer@example.com", "urn:dynamos:party:VU", "did:"} {
+		_, err := gatewayToken(context.Background(), participant)
+		assert.Error(t, err, participant)
+	}
+	tok, err := gatewayToken(context.Background(), "did:web:consumer.example.com")
+	require.NoError(t, err)
+	assert.NotEmpty(t, tok)
+}

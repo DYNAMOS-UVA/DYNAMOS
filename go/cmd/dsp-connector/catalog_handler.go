@@ -41,35 +41,40 @@ func writeCatalogError(w http.ResponseWriter, status int, code string, reason st
 	})
 }
 
-// participantFromRequest extracts the requesting participant's identity from
-// the Authorization header: the bearer token is verified as a real DAT
-// (issue #56, see dat_verification.go) - signature checked against the
-// holder DID it claims, that DID itself used as the identity - rather than
-// trusted as a raw string. DYNAMOS's Relations map (go/pkg/api/http.go)
-// accepts this alongside its existing email-keyed entries; see
-// dat_verification.go's file doc comment for why DID rather than a claim.
-func participantFromRequest(r *http.Request) (string, bool) {
+// errMissingAuthorization: the request has no Authorization header.
+var errMissingAuthorization = errors.New("no Authorization header")
+
+// participantFromRequest verifies the request's DAT and returns the
+// participant DID. Each failure is logged here, because the DSP response
+// does not say why (see participantAuthError).
+func participantFromRequest(r *http.Request) (string, error) {
 	auth := r.Header.Get("Authorization")
 	if auth == "" {
 		logger.Sugar().Infow("participantFromRequest: no Authorization header", "path", r.URL.Path)
-		return "", false
+		return "", errMissingAuthorization
 	}
 	token := strings.TrimPrefix(auth, "Bearer ")
 	participant, err := verifyDAT(token)
 	if err != nil {
-		// Deliberately logged here, not left to callers: every caller of
-		// this function maps a false ok to the exact same generic
-		// "missing-authorization" DSP response regardless of whether the
-		// header was absent or just failed verification (by design - a
-		// caller must not be able to tell "no attempt" from "a rejected
-		// attempt" from the wire response alone). That's the right call
-		// for the DSP-facing response, but it made a genuine
-		// signature-valid-but-still-rejected token (issue #94's own real
-		// find) very hard to diagnose with zero server-side trace at all.
+		// Logged here: the DSP response does not tell a missing header
+		// from a rejected token, so this log is the only trace of why a
+		// token was refused (issue #94).
 		logger.Sugar().Infow("participantFromRequest: DAT verification failed", "path", r.URL.Path, "error", err)
-		return "", false
+		return "", err
 	}
-	return participant, true
+	return participant, nil
+}
+
+// participantAuthError gives the DSP error for a participantFromRequest
+// failure. When the DID document cannot be fetched now, the token may be
+// valid, so the answer is 503 and the participant can try again. Every
+// other failure is the same 401, so a caller cannot tell a missing header
+// from a rejected token.
+func participantAuthError(err error) (status int, code, message string) {
+	if errors.Is(err, ErrDIDUnavailable) {
+		return http.StatusServiceUnavailable, "identity-unavailable", "The identity of the requesting participant cannot be verified now. Try again later."
+	}
+	return http.StatusUnauthorized, "missing-authorization", "An Authorization header identifying the requesting participant is required."
 }
 
 // catalogRequestHandler implements POST /catalog/request per the DSP Catalog
@@ -91,9 +96,10 @@ func catalogRequestHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeCatalogError(w, http.StatusUnauthorized, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeCatalogError(w, status, code, msg)
 		return
 	}
 
@@ -127,9 +133,10 @@ func catalogDatasetHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeCatalogError(w, http.StatusUnauthorized, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeCatalogError(w, status, code, msg)
 		return
 	}
 

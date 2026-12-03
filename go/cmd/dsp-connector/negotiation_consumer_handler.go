@@ -84,9 +84,10 @@ func negotiationConsumerGetHandler(w http.ResponseWriter, r *http.Request) {
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, "", consumerPid, code, msg)
 		return
 	}
 
@@ -117,9 +118,10 @@ func negotiationConsumerOffersHandler(w http.ResponseWriter, r *http.Request) {
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, "", consumerPid, code, msg)
 		return
 	}
 
@@ -166,9 +168,10 @@ func negotiationConsumerAgreementHandler(w http.ResponseWriter, r *http.Request)
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, "", consumerPid, code, msg)
 		return
 	}
 
@@ -220,9 +223,10 @@ func negotiationConsumerEventsHandler(w http.ResponseWriter, r *http.Request) {
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, "", consumerPid, code, msg)
 		return
 	}
 
@@ -269,9 +273,10 @@ func negotiationConsumerTerminationHandler(w http.ResponseWriter, r *http.Reques
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
-	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+	participant, authErr := participantFromRequest(r)
+	if authErr != nil {
+		status, code, msg := participantAuthError(authErr)
+		writeNegotiationError(w, status, "", consumerPid, code, msg)
 		return
 	}
 

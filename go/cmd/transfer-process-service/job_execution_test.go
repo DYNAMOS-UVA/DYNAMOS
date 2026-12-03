@@ -23,7 +23,7 @@ func startFixtureAPIGateway(t *testing.T, handler http.HandlerFunc) {
 }
 
 func fixtureTransferForJob(dataAddress json.RawMessage) *TransferProcess {
-	return newTransferProcess("VU", "urn:example:consumer:1", "consumer@example.com", "urn:example:agreement:1", "dynamos:sqlDataRequest", "https://consumer.example.com/callback", dataAddress)
+	return newTransferProcess("VU", "urn:example:consumer:1", "did:web:consumer.example.com", "urn:example:agreement:1", "dynamos:sqlDataRequest", "https://consumer.example.com/callback", dataAddress)
 }
 
 // TestRequestJobExecution_Success checks two things. First, the job
