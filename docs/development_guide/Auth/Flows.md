@@ -96,6 +96,15 @@ transfer-process-service mints this token (`go/cmd/transfer-process-service/gate
 
 api-gateway accepts a token of kind `service` or `participant` only when it has the scope `gateway:requestApproval`.
 
+### Network layer (Linkerd)
+
+The charts of catalog-service, negotiation-service and transfer-process-service also add a Linkerd authorization policy (`templates/meshpolicy.yaml`). It is a second layer under the service tokens:
+
+- A `Server` covers port 8080 of every pod in the namespace. Its default is `deny`.
+- An `AuthorizationPolicy` with a `MeshTLSAuthentication` allows only the mesh identity of dsp-connector (ServiceAccount `default` in the namespace `dsp-connector`).
+- The Linkerd proxy refuses every other caller with `403`, also a caller outside the mesh, before the request gets to the service. A caller with a valid token from another pod also gets `403`.
+- `kubectl port-forward` does not go through the proxy, so the policy does not apply to it. Operators use a port-forward and a token to call negotiation-service.
+
 ### Operators on negotiation-service
 
 On the Provider side, negotiation-service does not send the offer, the agreement or the `FINALIZED` event by itself. An operator sends them to the internal API (`/internal/v1/negotiations/{id}/offer`, `/agreement`, `/events`). `FINALIZED` also gives the participant access to data (the policy-enforcer relation), so these are admin actions.

@@ -119,6 +119,18 @@ corsAllowedOrigins: ""
 
 When `devToken.enabled` is `true`, the chart adds `static-dev` to `AUTH_PROVIDERS` and reads the token from the Secret. The `_auth.tpl` file is the same in all eight charts. Change all copies together.
 
+The charts `catalog-service`, `negotiation-service` and `transfer-process-service` also have a Linkerd authorization policy (`templates/meshpolicy.yaml`, the same file in the three charts):
+
+```yaml
+meshPolicy:
+  enabled: true                # needs the Linkerd policy CRDs
+  allowedClients:              # mesh identities that can connect to port 8080
+    - namespace: dsp-connector
+      serviceAccount: default
+```
+
+Set `enabled: false` only on a cluster without Linkerd. If another in-cluster client must call the internal API (for example an operator tool that runs in the mesh), add its ServiceAccount to `allowedClients`. It also needs a token.
+
 ## Production example
 
 Orchestrator API with Entra ID app roles:

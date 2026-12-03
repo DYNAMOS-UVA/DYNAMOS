@@ -1,0 +1,54 @@
+{{/*
+Linkerd authorization for the internal API. The same file is in the charts
+catalog-service, negotiation-service and transfer-process-service. Change
+all copies together.
+
+The Server covers port 8080 of every pod in the namespace and denies by
+default. Only the mesh identities (ServiceAccounts) in
+meshPolicy.allowedClients can connect. This is a second layer under the
+service tokens: a pod that is not dsp-connector cannot reach the internal
+API, also with a token. Needs the Linkerd policy CRDs.
+*/}}
+{{- if .Values.meshPolicy.enabled }}
+{{- if not .Values.meshPolicy.allowedClients }}
+{{- fail "meshPolicy.allowedClients must not be empty when meshPolicy.enabled is true" }}
+{{- end }}
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: internal-api
+  namespace: {{ .Values.Namespace }}
+spec:
+  podSelector: {}
+  port: 8080
+  proxyProtocol: HTTP/1
+  accessPolicy: deny
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: internal-api-clients
+  namespace: {{ .Values.Namespace }}
+spec:
+  identityRefs:
+  {{- range .Values.meshPolicy.allowedClients }}
+  - kind: ServiceAccount
+    name: {{ required "meshPolicy.allowedClients[].serviceAccount is required" .serviceAccount }}
+    namespace: {{ required "meshPolicy.allowedClients[].namespace is required" .namespace }}
+  {{- end }}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: internal-api
+  namespace: {{ .Values.Namespace }}
+spec:
+  targetRef:
+    group: policy.linkerd.io
+    kind: Server
+    name: internal-api
+  requiredAuthenticationRefs:
+  - group: policy.linkerd.io
+    kind: MeshTLSAuthentication
+    name: internal-api-clients
+{{- end }}

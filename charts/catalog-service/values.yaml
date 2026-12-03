@@ -14,3 +14,12 @@ auth:
     AUTH_JWT_ISSUER: dynamos-dsp-connector
     AUTH_JWT_AUDIENCE: catalog-service
     AUTH_JWT_PUBLIC_KEY_FILES: /etc/dynamos/auth/dsp-connector.pub.pem
+
+# Linkerd authorization (templates/meshpolicy.yaml). Only these mesh
+# identities can connect to port 8080. kubectl port-forward is not
+# affected. Turn it off only on a cluster without Linkerd.
+meshPolicy:
+  enabled: true
+  allowedClients:
+    - namespace: dsp-connector
+      serviceAccount: default

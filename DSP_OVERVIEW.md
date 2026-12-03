@@ -72,7 +72,7 @@ external DSP participant (or the TCK, or another DYNAMOS instance)
 
 `dsp-connector` does not take part in the RabbitMQ/gRPC microservice chain. `dsp-connector` has no sidecar. `dsp-connector` does not use gRPC. `dsp-connector` does not use RabbitMQ. `dsp-connector` is a plain HTTP server.
 
-`catalog-service`, `negotiation-service`, and `transfer-process-service` follow the same pattern. Each of these three services is a plain HTTP server. Each of these three services connects to etcd directly. None of these three services use a sidecar or gRPC.
+`catalog-service`, `negotiation-service`, and `transfer-process-service` follow the same pattern. Each of these three services is a plain HTTP server. Each of these three services connects to etcd directly. None of these three services use a sidecar or gRPC. In the cluster, a Linkerd authorization policy lets only `dsp-connector` connect to these three services (see `docs/development_guide/Auth/Flows.md`).
 
 In local development, each service listens on its own port:
 

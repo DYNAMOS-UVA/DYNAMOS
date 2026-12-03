@@ -24,3 +24,12 @@ auth:
     subject: dynamos-operator
     kind: service
     scopes: negotiation-service:internal
+
+# Linkerd authorization (templates/meshpolicy.yaml). Only these mesh
+# identities can connect to port 8080. kubectl port-forward is not
+# affected. Turn it off only on a cluster without Linkerd.
+meshPolicy:
+  enabled: true
+  allowedClients:
+    - namespace: dsp-connector
+      serviceAccount: default
