@@ -36,6 +36,22 @@ func TestRequestingUser(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	assert.Equal(t, "did:web:x", user)
+
+	// A participant token must name a DID, also with the scope: a user
+	// name as subject would act for that user.
+	for _, subject := range []string{"jorrit.stutterheim@cloudnation.nl", "", "did:", "dynamos-operator"} {
+		_, err = requestingUser(auth.WithPrincipal(ctx, auth.Principal{
+			Subject: subject, Kind: auth.KindParticipant, Scopes: []string{api.GatewayRequestScope},
+		}))
+		assert.ErrorIs(t, err, auth.ErrForbidden, "participant subject %q", subject)
+	}
+
+	// Service tokens keep their service name as subject.
+	user, err = requestingUser(auth.WithPrincipal(ctx, auth.Principal{
+		Subject: "svc", Kind: auth.KindService, Scopes: []string{api.GatewayRequestScope},
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "svc", user)
 }
 
 func TestCallerAuthMiddleware(t *testing.T) {
@@ -76,6 +92,13 @@ func TestCallerAuthMiddleware(t *testing.T) {
 	rec := call(mint(api.GatewayRequestScope))
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "did:web:consumer", rec.Body.String())
+
+	// A signed participant token with the scope, but a user name as
+	// subject, must not act for that user.
+	tok, err := iss.Issue(context.Background(), auth.Principal{Subject: "jorrit.stutterheim@cloudnation.nl", Kind: auth.KindParticipant},
+		auth.Grant{Audience: []string{"api-gateway"}, Scopes: []string{api.GatewayRequestScope}, TTL: time.Minute})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusForbidden, call(tok.Value).Code, "participant token without a DID subject")
 }
 
 func TestSendDataUsesProviderToken(t *testing.T) {

@@ -20,7 +20,7 @@ This folder describes how DYNAMOS services authenticate their callers and each o
   | `jwt` | `go/pkg/auth/jwtauth` | DYNAMOS service tokens (Ed25519). Verifier and issuer. |
   | `oidc` | `go/pkg/auth/oidc` | End-user tokens from an OpenID Connect identity provider (for example Microsoft Entra ID or Keycloak). |
   | `static-dev` | `go/pkg/auth/staticdev` | One fixed token for local development. Works only in images built with `-tags authdev` (Tilt). |
-  | `dat` | `go/cmd/dsp-connector` | DSP participant tokens (DAT) signed by a DID. |
+  | `dat` | `go/pkg/auth/dat` | DSP participant tokens (DAT) signed by a did:web DID. dsp-connector puts every DSP handler behind `auth.Middleware` with this provider. |
 
 - Each service selects its providers from environment variables. A change of auth method is a configuration change, not a code change.
 - The handlers read the identity from the verified `Principal`, never from the request body.
@@ -46,11 +46,10 @@ This folder describes how DYNAMOS services authenticate their callers and each o
      --data-raw '{...}'
    ```
 
-   Use `$DYNAMOS_OPERATOR_TOKEN` for the orchestrator API.
+   Use `$DYNAMOS_OPERATOR_TOKEN` for the orchestrator API and for the internal API of negotiation-service.
 
 ## Known limits
 
-- The internal APIs of the DSP services (`/internal/v1/...` on transfer-process-service, negotiation-service and catalog-service) do not authenticate their callers yet. A separate issue tracks this work. Do not expose these services outside the cluster.
 - Bearer tokens are not bound to the sender. A job token stays valid until it expires (5 minutes).
 - There is no token revocation. Use short lifetimes and key rotation.
 - The services read their keys at startup. A key rotation restarts pods.

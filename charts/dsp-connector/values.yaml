@@ -13,3 +13,36 @@ transferServiceURL:
   uva: "http://transfer-process-service-uva.transfer-process-service.svc.cluster.local:8080"
   vu: "http://transfer-process-service-vu.transfer-process-service.svc.cluster.local:8080"
   surf: "http://transfer-process-service-surf.transfer-process-service.svc.cluster.local:8080"
+
+# Comma-separated DIDs that may call /negotiations/initiate and
+# /transfers/initiate. These endpoints make DYNAMOS start a negotiation or
+# a transfer under its own identity. Empty: both refuse every caller.
+consumerInitiators: ""
+
+# This connector's own DID for each party (comma-separated if more than
+# one). A DAT must have one of them in "aud". Empty: the connector refuses
+# every DAT, so the DSP endpoints answer 401 to every participant.
+datAudience:
+  uva: ""
+  vu: ""
+  surf: ""
+# Longest lifetime of a DAT (Go duration). Empty: 1h.
+datMaxLifetime: ""
+
+# did:web hosts whose DID documents the connector may fetch
+# (comma-separated). An entry is the decoded did:web host segment ("host"
+# or "host:port"), or "*.example.com" for every subdomain on the default
+# port. Empty: the connector refuses every DAT.
+didWebAllowedHosts: ""
+# Timeout of one DID document fetch (Go duration). Empty: 5s.
+didWebTimeout: ""
+
+# Authentication (see templates/_auth.tpl and scripts/auth-secrets.sh).
+# Service tokens this connector sends to the internal APIs of the DSP
+# services. transfer-process-service trusts dsp-connector.pub.pem.
+auth:
+  secretName: dynamos-auth
+  env:
+    TOKEN_ISSUER_PROVIDER: jwt
+    TOKEN_ISSUER_JWT_ISSUER: dynamos-dsp-connector
+    TOKEN_ISSUER_JWT_PRIVATE_KEY_FILE: /etc/dynamos/auth/dsp-connector.key.pem

@@ -77,16 +77,18 @@ func mapConsumerNegotiationServiceError(w http.ResponseWriter, providerPid, cons
 // callbackAddress DYNAMOS advertised on its outbound Contract Request
 // Message, to confirm the negotiation's real state after a scripted message
 // exchange. Same ownership check as every other Consumer-role handler here.
-func negotiationConsumerGetHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationConsumerGetHandler = dspAuth(consumerNegotiationAuthErrors, serveNegotiationConsumerGet)
+
+func serveNegotiationConsumerGet(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -110,16 +112,18 @@ func negotiationConsumerGetHandler(w http.ResponseWriter, r *http.Request) {
 // (negotiation_consumer_client.go, #80) - does not decide whether to accept
 // it or send the outbound ACCEPTED event, that's #82's autonomous
 // accept-all logic.
-func negotiationConsumerOffersHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationConsumerOffersHandler = dspAuth(consumerNegotiationAuthErrors, serveNegotiationConsumerOffers)
+
+func serveNegotiationConsumerOffers(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -159,16 +163,18 @@ func negotiationConsumerOffersHandler(w http.ResponseWriter, r *http.Request) {
 // negotiationConsumerAgreementHandler implements
 // POST /:callback/negotiations/:consumerPid/agreement (Contract Agreement
 // Message) per the Consumer Path Bindings.
-func negotiationConsumerAgreementHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationConsumerAgreementHandler = dspAuth(consumerNegotiationAuthErrors, serveNegotiationConsumerAgreement)
+
+func serveNegotiationConsumerAgreement(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -213,16 +219,18 @@ func negotiationConsumerAgreementHandler(w http.ResponseWriter, r *http.Request)
 // violation, rejected as 400 per the spec's cross-sending rule (mirrors
 // negotiationEventsHandler's own ACCEPTED-only check for the Provider
 // side).
-func negotiationConsumerEventsHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationConsumerEventsHandler = dspAuth(consumerNegotiationAuthErrors, serveNegotiationConsumerEvents)
+
+func serveNegotiationConsumerEvents(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -262,16 +270,18 @@ func negotiationConsumerEventsHandler(w http.ResponseWriter, r *http.Request) {
 // negotiationConsumerTerminationHandler implements
 // POST /:callback/negotiations/:consumerPid/termination (Contract
 // Negotiation Termination Message) per the Consumer Path Bindings.
-func negotiationConsumerTerminationHandler(w http.ResponseWriter, r *http.Request) {
+var negotiationConsumerTerminationHandler = dspAuth(consumerNegotiationAuthErrors, serveNegotiationConsumerTermination)
+
+func serveNegotiationConsumerTermination(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	consumerPid := r.PathValue("consumerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeNegotiationError(w, http.StatusUnauthorized, "", consumerPid, "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 

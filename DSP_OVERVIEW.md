@@ -72,7 +72,7 @@ external DSP participant (or the TCK, or another DYNAMOS instance)
 
 `dsp-connector` does not take part in the RabbitMQ/gRPC microservice chain. `dsp-connector` has no sidecar. `dsp-connector` does not use gRPC. `dsp-connector` does not use RabbitMQ. `dsp-connector` is a plain HTTP server.
 
-`catalog-service`, `negotiation-service`, and `transfer-process-service` follow the same pattern. Each of these three services is a plain HTTP server. Each of these three services connects to etcd directly. None of these three services use a sidecar or gRPC.
+`catalog-service`, `negotiation-service`, and `transfer-process-service` follow the same pattern. Each of these three services is a plain HTTP server. Each of these three services connects to etcd directly. None of these three services use a sidecar or gRPC. In the cluster, a Linkerd authorization policy lets only `dsp-connector` connect to these three services (see `docs/development_guide/Auth/Flows.md`).
 
 In local development, each service listens on its own port:
 
@@ -89,7 +89,7 @@ In production (the `!local` build tag), all four services listen on port 8080. I
 
 `catalog-service` reads catalog and dataset data from etcd for one party. `catalog-service` has no knowledge of the DSP protocol. `catalog-service` replaced `dsp-connector`'s earlier catalog source, which read from a static JSON file.
 
-`catalog-service` has three endpoints. All three endpoints are internal only. None of the three endpoints require authentication.
+`catalog-service` has three endpoints. All three endpoints are internal only. `/health` does not require authentication. The two catalog endpoints require a service token from `dsp-connector` with the scope `catalog-service:internal`. See `docs/development_guide/Auth/Flows.md`.
 
 - `GET /health` — reports service health.
 - `GET /internal/v1/catalog?participant={id}` — returns the full catalog document for one participant.
@@ -136,6 +136,7 @@ Two endpoints stay outside `/api/v1`: `/health` and `/.well-known/dspace-version
 - `POST /api/v1/callback/negotiations/{consumerPid}/events` (for a `FINALIZED` event)
 - `POST /api/v1/callback/negotiations/{consumerPid}/termination`
 - `POST /api/v1/negotiations/initiate` — starts a Consumer-role negotiation. This endpoint is a DYNAMOS addition, not part of the DSP spec.
+  Only the DIDs in `CONSUMER_INITIATORS` (dsp-connector, Helm value `consumerInitiators`) can call it. When the list is empty, the endpoint refuses every caller with `403`.
 
 `dsp-connector` checks negotiation ownership on every Provider-role endpoint except the initiating request. The DAT-verified caller must match the participant who created the negotiation. If the caller does not match, or if the `providerPid` does not exist, `dsp-connector` returns the same `404 not-found` response in both cases. This keeps the two cases indistinguishable, so a caller cannot use the response to find out which IDs are real.
 
@@ -151,6 +152,8 @@ Two endpoints stay outside `/api/v1`: `/health` and `/.well-known/dspace-version
 
 `dsp-connector` validates the `agreementId` field on an incoming Transfer Request in two steps. First, `dsp-connector` tries to find a negotiation by `providerPid`, using the value of `agreementId` as that ID. This was DYNAMOS's original design, and DYNAMOS's own Consumer role and the TCK still use it. Second, if that lookup fails, `dsp-connector` looks up the negotiation by the Agreement's own `@id` field. Testing against a real, unmodified external DSP connector showed that this second method is what the DSP spec actually expects.
 
+`transfer-process-service` does the same check again before it saves a Provider-role transfer, because a saved transfer starts a job for the participant. It reads the negotiation from etcd in the same two steps (`go/cmd/transfer-process-service/agreement.go`). The negotiation must be a Provider-role negotiation of the same steward, belong to the participant in the request, and be `FINALIZED`. Otherwise `transfer-process-service` answers `404 agreement-not-found` or `409 agreement-not-finalized`, and `dsp-connector` sends the consumer `400 invalid-agreement`.
+
 **Transfer Process endpoints, Consumer role, received by `dsp-connector`:**
 
 - `POST /api/v1/callback/transfers/{consumerPid}/start`
@@ -158,8 +161,19 @@ Two endpoints stay outside `/api/v1`: `/health` and `/.well-known/dspace-version
 - `POST /api/v1/callback/transfers/{consumerPid}/suspension`
 - `POST /api/v1/callback/transfers/{consumerPid}/termination`
 - `POST /api/v1/transfers/initiate` — starts a Consumer-role transfer. This endpoint is a DYNAMOS addition, not part of the DSP spec.
+  The caller must be in `CONSUMER_INITIATORS` (else `403`), and it must be the identity that started the negotiation (the negotiation's `remoteParticipant`). Another caller gets the same answer as for an unknown negotiation.
 
-**Identity and DAT verification.** Every DSP-facing endpoint requires an `Authorization: Bearer <token>` header. `dsp-connector` reads the `iss` claim from the token. This claim gives a `did:web` identifier. `dsp-connector` resolves this identifier to a public key over HTTP, using the pattern `did:web:{host%3Aport}:{path...}` → `https://{host}:{port}/{path...}/did.json`. `dsp-connector` checks the token's signature against this public key, using the ES256 or EdDSA algorithm.
+**Identity on Consumer-role messages.** A Consumer-role negotiation or transfer stores DYNAMOS's own identity (the verified DID of the initiate caller) as `participant`, never a token. negotiation-service and transfer-process-service refuse a `participant` that looks like a token. On each outbound message to the remote Provider, they send DYNAMOS's own credential: a new STS token when STS is configured, else `PARTY_DAT`, else no `Authorization` header. This is the same rule as for the outbound Provider-role messages. DYNAMOS never forwards a token that a caller sent to it.
+
+**Identity and DAT verification.** Every DSP-facing endpoint requires an `Authorization: Bearer <token>` header. `dsp-connector` reads the `iss` claim from the token. This claim gives a `did:web` identifier. `dsp-connector` resolves this identifier to a public key over HTTP, using the pattern `did:web:{host%3Aport}:{path...}` → `https://{host}:{port}/{path...}/did.json`. `dsp-connector` checks the token's signature against this public key, using the ES256 or EdDSA algorithm. Before the DID resolution, `dsp-connector` checks the claims of the token:
+
+- The token must have an `exp` claim, and it must not be expired.
+- The token must not be valid for longer than `DAT_MAX_LIFETIME` (default 1 hour): from now, and from its `iat` claim when it has one.
+- The `aud` claim must contain one of the DIDs in `DAT_AUDIENCE`, the DIDs of this connector (Helm value `datAudience`, one entry for each party). When `DAT_AUDIENCE` is empty, `dsp-connector` refuses every DAT.
+
+A token that breaks one of these rules gets `401`, and `dsp-connector` does not fetch the DID document.
+
+`dsp-connector` fetches DID documents only from the hosts in `DID_WEB_ALLOWED_HOSTS` (Helm value `didWebAllowedHosts`). When the list is empty, `dsp-connector` refuses every DAT. One fetch has a timeout of `DID_WEB_TIMEOUT` (default 5 seconds). `dsp-connector` does not follow redirects and reads at most 64 KiB. The `id` of the document must be the DID. When the DID host cannot be reached, times out, or answers `5xx` or `429`, the DSP endpoint answers `503` with the code `identity-unavailable`, because the token can be valid. Every other failure answers `401`.
 
 `dsp-connector` uses the verified DID itself as the participant's identity. `dsp-connector` does not read an identity claim from an embedded credential. `dsp-connector` uses this DID as the lookup key in DYNAMOS's `Relations` map.
 
@@ -191,7 +205,7 @@ This signature check proves one fact only: the caller holds the private key that
 
 `negotiation-service` also keeps a second etcd index. This index maps an Agreement's own `@id` field to the `providerPid` of the negotiation that owns it. The DYNAMOS team added this index after testing showed that a real external DSP consumer sends the Agreement's own `@id`, not the `providerPid`, on a Transfer Request.
 
-**Internal API.** `negotiation-service` exposes one endpoint per DSP message type, under the path `/internal/v1/negotiations/...`. A parallel set of endpoints exists under `/internal/v1/negotiations/consumer/...` for the Consumer role. The endpoints are: create, read, counter-request, offer, events (`ACCEPTED` or `FINALIZED`), agreement, agreement verification, and termination.
+**Internal API.** `negotiation-service` exposes one endpoint per DSP message type, under the path `/internal/v1/negotiations/...`. A parallel set of endpoints exists under `/internal/v1/negotiations/consumer/...` for the Consumer role. The endpoints are: create, read, counter-request, offer, events (`ACCEPTED` or `FINALIZED`), agreement, agreement verification, and termination. Each request must have a token with the scope `negotiation-service:internal`: a service token from `dsp-connector`, or an operator token (`$DYNAMOS_OPERATOR_TOKEN` in Tilt). `/health` does not need a token. See `docs/development_guide/Auth/Flows.md`.
 
 **Policy enforcement.** When a negotiation reaches state `FINALIZED`, `negotiation-service` reads the negotiated Agreement and builds a DYNAMOS relation from it:
 
@@ -223,7 +237,9 @@ The DSP spec separates two layers: the control plane and the data plane. The con
 
 **Start message asymmetry.** The Provider sends the first `REQUESTED → STARTED` message. `dsp-connector` sends this message outbound to the Consumer; no inbound endpoint exists for it. Only the resume case, `SUSPENDED → STARTED`, arrives as an inbound message from the Consumer, at `POST /transfers/{providerPid}/start`.
 
-**Internal API.** `transfer-process-service` exposes endpoints under `/internal/v1/transfers/...`, plus a parallel set under `/internal/v1/transfers/consumer/...`. The endpoints cover create, read, start, completion, suspension, and termination.
+**Internal API.** `transfer-process-service` exposes endpoints under `/internal/v1/transfers/...`, plus a parallel set under `/internal/v1/transfers/consumer/...`. The endpoints cover create, read, start, completion, suspension, and termination. Each request must have a service token from `dsp-connector` (kind `service`, scope `transfer-process-service:internal`). `/health` does not need a token. See `docs/development_guide/Auth/Flows.md`.
+
+The Consumer-role create (`POST /internal/v1/transfers/consumer`) takes `negotiationId`, the `consumerPid` of the negotiation. `transfer-process-service` reads that negotiation from etcd. The negotiation must be a Consumer-role negotiation of the same steward, be `FINALIZED`, and name its remote Provider. `transfer-process-service` takes the Provider's endpoint and identity and the `agreementId` from the stored negotiation, never from the request body. Otherwise it answers `404 negotiation-not-found` or `409 negotiation-not-finalized`, and sends nothing to a Provider.
 
 **Job-execution wiring.** `transfer-process-service` connects a DSP transfer to a DYNAMOS job in these steps:
 
@@ -317,8 +333,8 @@ The TCK groups its tests into six named groups. Its own configuration file, `tck
 This directory holds nine files:
 
 - `tck.properties` — the TCK's own configuration file. The TCK mounts this file, read-only, into its container.
-- `run-tck.sh` — the local test runner. This script checks that `dsp-connector` is running. This script serves the fixture DID document over HTTP. This script runs the TCK container. This script searches the resulting log for pass and fail lines, grouped by test group.
-- `gen_fixture.go` — a one-time generator, marked with the `//go:build ignore` tag, run by hand. This program creates a key pair. This program writes a `did:web` document for a fixture identity. This program creates a long-lived, signed DAT and writes it directly into `tck.properties`. A developer reruns this program only if the fixture key pair changes.
+- `run-tck.sh` — the local test runner. This script checks that `dsp-connector` is running. This script makes the fixture identity for the run with `gen_fixture.go`, and serves its DID document over HTTP. This script runs the TCK container with a copy of `tck.properties` that holds the new DAT. This script searches the resulting log for pass and fail lines, grouped by test group.
+- `gen_fixture.go` — a generator, marked with the `//go:build ignore` tag, that runs before each TCK run. This program creates a new key pair. This program writes a `did:web` document for the fixture identity `did:web:localhost%3A9999`. This program prints a signed DAT with `exp` and with `aud` set to the DID of the `dsp-connector` under test. `tck.properties` holds the placeholder `__TCK_DAT__`, and the runner puts the DAT in its place. Nothing in the repository holds a key or a token.
 - `ci_seed_baseline.go` — a CI-only substitute for the etcd data that a full local development cluster already provides through `orchestrator`'s own seeding step. This program seeds one dataset and one baseline `policy-enforcer` agreement.
 - `seed_cn_datasets.go` — seeds one dataset entry for each Contract Negotiation Provider-role test case. `dsp-connector` ties one offer ID to one identity, so a dataset entry is the only value that can change between test cases.
 - `seed_tp_negotiation.go` — seeds one negotiation record, already at state `FINALIZED`, directly into `negotiation-service`'s etcd data. Every Transfer Process test case reuses this one fixture negotiation.
@@ -341,9 +357,9 @@ The job `dsp-tck-validation` has a 12-minute time limit and runs these steps in 
 1. Check out the repository. Set up Go.
 2. Start a standalone etcd container, using the `quay.io/coreos/etcd` image. The three DSP services under test need only a reachable etcd instance, not a full Kubernetes cluster.
 3. Seed etcd with the CI baseline data, the CN test datasets, and the TP fixture negotiation.
-4. Start `catalog-service`, `negotiation-service` (with `CONSUMER_AUTO_NEGOTIATE=false`), `transfer-process-service`, and `dsp-connector`, using `go run -tags local`. Poll each service's `/health` endpoint until it responds.
-5. Serve the fixture DID document over HTTP.
-6. Start both auto-responder programs, `tck_auto_responder.go` and `tck_auto_responder_consumer.go`, in the background.
+4. Make an Ed25519 key pair for this run. Start `catalog-service`, `negotiation-service` (with `CONSUMER_AUTO_NEGOTIATE=false`), `transfer-process-service`, and `dsp-connector`, using `go run -tags local`. `dsp-connector` gets the private key and signs a service token for each call to `catalog-service`, `transfer-process-service` and `negotiation-service`. These three services get the public key and accept only these tokens. Poll each service's `/health` endpoint until it responds.
+5. Make the fixture identity with `gen_fixture.go` (a DAT for `did:web:localhost%3A8090`, valid for 20 minutes), and serve its DID document over HTTP. `dsp-connector` gets `DAT_AUDIENCE=did:web:localhost%3A8090` and `DID_WEB_ALLOWED_HOSTS=localhost:9999`.
+6. Mint an operator token with the key of the run, and start both auto-responder programs, `tck_auto_responder.go` and `tck_auto_responder_consumer.go`, in the background. They send the token (`NEGOTIATION_SERVICE_TOKEN`) to the `negotiation-service` internal API.
 7. Run the TCK image, filtered to the `dsp-cat,dsp-cn` tags, with a 5-minute time limit. Save the output to a log file.
 8. Run the TCK image a second time, filtered to the `dsp-tp` tag, in the background. Poll the log file for the success line for `TP:03-02`, which normally appears within a few seconds. Stop this container as soon as that line appears, instead of waiting for the other Transfer Process tests to time out. Apply a 90-second safety limit as a backstop.
 9. Stop any leftover TCK containers. This step always runs, even if an earlier step failed.
@@ -371,7 +387,7 @@ The DYNAMOS team split these two workflows on purpose. The `backend-tests.yml` w
 
 ### 4.5 Working with the TCK Locally
 
-**To run a full local TCK pass:** start etcd, either as a standalone container or as part of the full local development cluster. Start the four services with `DATA_STEWARD_NAME=VU` set. Add `CONSUMER_AUTO_NEGOTIATE=false` on `negotiation-service` if testing the Consumer-role group specifically. Seed etcd with `seed_cn_datasets.go` and `seed_tp_negotiation.go`. Start both auto-responder programs. Then run `./run-tck.sh` from the directory `go/cmd/dsp-connector/tck/`.
+**To run a full local TCK pass:** start etcd, either as a standalone container or as part of the full local development cluster. Start the four services with `DATA_STEWARD_NAME=VU` set, and `dsp-connector` also with `DAT_AUDIENCE=did:web:localhost%3A8090` and `DID_WEB_ALLOWED_HOSTS=localhost:9999`. Add `CONSUMER_AUTO_NEGOTIATE=false` on `negotiation-service` if testing the Consumer-role group specifically. Seed etcd with `seed_cn_datasets.go` and `seed_tp_negotiation.go`. Start both auto-responder programs. Then run `./run-tck.sh` from the directory `go/cmd/dsp-connector/tck/`.
 
 **To reproduce a CI failure locally:** use the standalone-etcd setup, because this setup matches CI exactly. Start etcd directly with `docker run`. Run `ci_seed_baseline.go` first. Then follow the same seed, service-start, and auto-responder steps as a full local pass. Run `./run-tck.sh`. Check the resulting log against `ci-expected-passing.txt` with `ci-check-results.sh`.
 
@@ -411,7 +427,7 @@ DYNAMOS avoids the private-key issue by using a self-hosted fixture identity for
 
 **Identity.** `dsp-connector` uses the DID-based identity method described in [Section 2.3](#23-dsp-connector). Each party has a `did:web` identifier. `dsp-connector` resolves this identifier over HTTP to a document that holds the party's public key. `dsp-connector` verifies the signature on every inbound DAT against this key, and uses the verified DID as the participant's identity.
 
-**Outbound authentication.** DYNAMOS calls MVD in one of two ways. Without extra configuration, DYNAMOS uses a static, long-lived, signed DAT. When a party configures an STS token URL, client ID, and client secret, DYNAMOS instead requests a fresh token for each outbound call, through an OAuth2 client-credentials request to MVD's own IdentityHub STS endpoint. DYNAMOS requests a fresh token for each call, because a real DCP verifier checks the token's audience field, and a cached token would fail this check for a new recipient.
+**Outbound authentication.** DYNAMOS calls MVD in one of two ways. Without extra configuration, DYNAMOS uses a static, signed DAT (`PARTY_DAT`). The receiver checks its lifetime and audience. A DYNAMOS receiver refuses a DAT that is valid for longer than `DAT_MAX_LIFETIME` or that is for another connector, so a static DAT works only for a short time. When a party configures an STS token URL, client ID, and client secret, DYNAMOS instead requests a fresh token for each outbound call, through an OAuth2 client-credentials request to MVD's own IdentityHub STS endpoint. DYNAMOS requests a fresh token for each call, because a real DCP verifier checks the token's audience field, and a cached token would fail this check for a new recipient.
 
 **Catalog request.** MVD sends a real Catalog Request Message to DYNAMOS's DSP endpoint, through MVD's own Management API.
 
@@ -533,7 +549,6 @@ A developer must run `setup-demos.sh` before running `dsp-external-consumer-demo
 - Every HTTP-serving service under `go/cmd/` (7 services) starts its HTTP server with `http.ListenAndServe` and sets no read timeout, no write timeout, no idle timeout, and no graceful shutdown handler. A slow client connection can hold a connection open indefinitely. A pod shutdown stops in-flight requests instead of finishing them. Severity: High.
 - `go/cmd/negotiation-service/policy_enforcement.go:111-134` and `go/cmd/orchestrator/etcd_config.go:72-83` both read, then write, the same etcd key with no transaction. Two negotiations that finalize for the same party at the same time can overwrite each other's data. Severity: High.
 - Every legacy HTTP service sets a wildcard CORS origin and allows the `Authorization` header. Combined with finding 1 above, a request from any origin can reach these services with a credential that these services never actually check. Severity: Medium.
-- `catalog-service`, `negotiation-service`, and `transfer-process-service` check no application-level credential on their internal APIs. These services rely on network isolation alone. Severity: Medium.
 - Each of the shared packages `api`, `etcd`, `lib`, `mschain`, and `msinit` builds its own separate logger, through its own local/production build-tag pair, instead of sharing one logger. One package skips this split entirely. One package has the split, but its production setting does not lower the log level as intended. Severity: Medium.
 - The `.proto` files carry no version number and no automated check for a breaking change. Severity: Medium.
 - All 10 generated Go files under `go/pkg/proto/` import an older, deprecated compatibility package instead of the current package. Severity: Medium.
@@ -557,11 +572,10 @@ The four DSP services — `catalog-service`, `dsp-connector`, `negotiation-servi
 - `go/cmd/api-gateway/config_local.go` — this file is missing required configuration fields. A build with the `local` tag fails. CI already excludes this build as a known gap. Severity: Medium.
 - `go/cmd/api-gateway/requests.go:169-216` — this code starts one goroutine per provider, with no limit and no explicit timeout. Severity: Low.
 
-**catalog-service** — this review found no independent issues beyond the shared internal-authentication finding above. This service has clear error handling and test coverage.
+**catalog-service** — this review found no issues in this service. This service has clear error handling and test coverage.
 
 **dsp-connector**
 
-- `go/cmd/dsp-connector/dat_verification.go:222-227` — this code does not require a token expiry claim. The DYNAMOS team already documented this gap as an accepted, deferred item. Severity: Low.
 - Files under `tck/` and `demo/` call `panic()` in several places. This is acceptable in one-shot scripts. A developer should confirm that these programs never run as long-lived services. Severity: Low.
 
 **negotiation-service**

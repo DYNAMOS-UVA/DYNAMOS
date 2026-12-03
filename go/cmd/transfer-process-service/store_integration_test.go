@@ -25,7 +25,7 @@ func TestStore_Integration(t *testing.T) {
 
 	store := NewStore(client)
 
-	tp := newTransferProcess("VU", "urn:example:consumer:1", "consumer@example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", []byte(`{"endpoint":"http://example.com"}`))
+	tp := newTransferProcess("VU", "urn:example:consumer:1", "did:web:consumer.example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", []byte(`{"endpoint":"http://example.com"}`))
 	require.NoError(t, store.Save(tp))
 
 	fetched, err := store.Get(tp.ProviderPid)
@@ -49,7 +49,7 @@ func TestStore_Integration_HotPathServesFromCache(t *testing.T) {
 	defer client.Close()
 
 	store := NewStore(client)
-	tp := newTransferProcess("VU", "urn:example:consumer:2", "consumer@example.com", "urn:example:agreement:2", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
+	tp := newTransferProcess("VU", "urn:example:consumer:2", "did:web:consumer.example.com", "urn:example:agreement:2", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
 	require.NoError(t, store.Save(tp))
 
 	// Warm the cache.
@@ -60,7 +60,7 @@ func TestStore_Integration_HotPathServesFromCache(t *testing.T) {
 	// another replica's write. The warm Store's cache is now stale by
 	// design: it has no Watch. negotiation-service's own hot path makes
 	// the same trade-off.
-	other := newTransferProcess("VU", "urn:example:consumer:2", "consumer@example.com", "urn:example:agreement:2", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
+	other := newTransferProcess("VU", "urn:example:consumer:2", "did:web:consumer.example.com", "urn:example:agreement:2", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
 	other.ProviderPid = tp.ProviderPid
 	require.NoError(t, other.transition(StateStarted, StateRequested, StateSuspended))
 	require.NoError(t, etcd.SaveStructToEtcd(client, transferKey(tp.ProviderPid), other))

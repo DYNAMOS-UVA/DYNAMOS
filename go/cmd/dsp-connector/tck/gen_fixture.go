@@ -1,14 +1,19 @@
 //go:build ignore
 
-// gen_fixture generates the TCK harness's fixture DID document + a
-// long-lived signed DAT for it (issue #56's DAT verification needs a real
-// signed token, not a static email string, in tck.properties). Run once,
-// commit the outputs (fixture/.well-known/did.json + the token embedded in
-// tck.properties); the private key is never written to disk or committed -
-// only its public half (in the DID document) and its signature (baked into
-// the already-signed token) are needed afterward.
+// gen_fixture makes the TCK's participant identity for one run: a new key
+// pair, the DID document of fixtureDID (written to
+// <out>/.well-known/did.json) and a signed DAT (printed on stdout).
 //
-// Usage: go run gen_fixture.go
+// dsp-connector refuses a DAT without "exp", with a lifetime longer than
+// DAT_MAX_LIFETIME, or with an "aud" that is not in DAT_AUDIENCE. So the
+// token is made for each run, not committed: -aud must match DAT_AUDIENCE
+// of the dsp-connector under test, and -ttl must cover the whole run and
+// stay below DAT_MAX_LIFETIME (default 1h). The private key is never
+// written to disk.
+//
+// Usage:
+//
+//	go run gen_fixture.go -out DIR -aud did:web:localhost%3A8090 [-ttl 30m]
 package main
 
 import (
@@ -17,21 +22,31 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
 // fixtureDID is the identity this fixture proves - the whole point of a DAT
-// (see dat_verification.go) is that the verified participant *is* this DID,
-// not a claim read out of it. Whoever seeds real etcd data for a live TCK
-// CAT-group run (a separate, pre-existing requirement - catalog-service
-// reads etcd, not config/example-catalog.json, since T1.4's migration off
-// static config) needs a Relations entry keyed by exactly this string.
+// (see pkg/auth/dat) is that the verified participant *is* this DID,
+// not a claim read out of it. The seed programs in this directory key the
+// TCK's Relations entries by exactly this string.
 const fixtureDID = "did:web:localhost%3A9999"
 
 func main() {
+	out := flag.String("out", "", "directory to write .well-known/did.json to (required)")
+	aud := flag.String("aud", "", "DID of the dsp-connector under test, the DAT's aud (required)")
+	ttl := flag.Duration("ttl", 30*time.Minute, "lifetime of the DAT")
+	flag.Parse()
+	if *out == "" || *aud == "" || *ttl <= 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
+
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		panic(err)
@@ -48,8 +63,8 @@ func main() {
 				"publicKeyJwk": map[string]string{
 					"kty": "EC",
 					"crv": "P-256",
-					"x":   base64.RawURLEncoding.EncodeToString(priv.X.Bytes()),
-					"y":   base64.RawURLEncoding.EncodeToString(priv.Y.Bytes()),
+					"x":   base64.RawURLEncoding.EncodeToString(priv.X.FillBytes(make([]byte, 32))),
+					"y":   base64.RawURLEncoding.EncodeToString(priv.Y.FillBytes(make([]byte, 32))),
 				},
 			},
 		},
@@ -58,24 +73,27 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	if err := os.WriteFile("fixture/.well-known/did.json", docJSON, 0o644); err != nil {
+	dir := filepath.Join(*out, ".well-known")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "did.json"), docJSON, 0o644); err != nil {
 		panic(err)
 	}
 
+	now := time.Now()
 	dat := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
 		"iss": fixtureDID,
-		// deliberately no "exp" - this fixture token needs to keep working
-		// indefinitely without regeneration.
+		"sub": fixtureDID,
+		"aud": *aud,
+		"iat": now.Unix(),
+		"exp": now.Add(*ttl).Unix(),
 	})
 	datSigned, err := dat.SignedString(priv)
 	if err != nil {
 		panic(err)
 	}
 
-	fmt.Println("Wrote fixture/.well-known/did.json")
-	fmt.Println()
-	fmt.Println("Fixture DAT (paste into tck.properties'")
-	fmt.Println("dataspacetck.dsp.connector.http.headers.authorization):")
-	fmt.Println()
+	fmt.Fprintf(os.Stderr, "Wrote %s/did.json; DAT for %s valid until %s\n", dir, *aud, now.Add(*ttl).UTC().Format(time.RFC3339))
 	fmt.Println(datSigned)
 }

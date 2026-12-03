@@ -106,7 +106,7 @@ func urnLastSegment(urn string) string {
 //
 // participant is an email for a non-DSP relation, or a DID for one written
 // from a real DSP negotiation post-issue-#56 (see dsp-connector's
-// dat_verification.go) - this map has never assumed a single identity shape,
+// pkg/auth/dat) - this map has never assumed a single identity shape,
 // it's keyed by whatever string the caller was already using.
 func writePolicyEnforcerRelation(etcdClient *clientv3.Client, party, participant string, rel api.Relation) error {
 	key := "/policyEnforcer/agreements/" + party

@@ -10,6 +10,7 @@ The files are in `.dev/auth` (git ignores this directory). `AUTH_KEYS_DIR` chang
 |------|-----|
 | `orchestrator.key.pem`, `orchestrator.pub.pem` | The orchestrator signs job tokens. The agents verify them. |
 | `transfer-process-service.key.pem`, `.pub.pem` | transfer-process-service signs participant tokens. api-gateway verifies them. |
+| `dsp-connector.key.pem`, `.pub.pem` | dsp-connector signs service tokens for the internal APIs. catalog-service, transfer-process-service and negotiation-service verify them. |
 | `dev-user-token`, `dev-operator-token` | Tokens for the `static-dev` provider (Tilt only). |
 | `rabbitmq/<user>.password` | One RabbitMQ password for each user. |
 
@@ -19,8 +20,11 @@ The Secret `dynamos-auth` (mounted at `/etc/dynamos/auth`):
 |-----------|------|
 | `orchestrator` | `orchestrator.key.pem`, `dev-operator-token` |
 | `uva`, `vu`, `surf` | `orchestrator.pub.pem` |
-| `transfer-process-service` | `transfer-process-service.key.pem` |
+| `transfer-process-service` | `transfer-process-service.key.pem`, `dsp-connector.pub.pem` |
 | `api-gateway` | `transfer-process-service.pub.pem`, `dev-user-token` |
+| `dsp-connector` | `dsp-connector.key.pem` |
+| `negotiation-service` | `dsp-connector.pub.pem`, `dev-operator-token` |
+| `catalog-service` | `dsp-connector.pub.pem` |
 
 The Secret `dynamos-rabbitmq` (read by the sidecars as `AMQ_PASSWORD`):
 
@@ -47,7 +51,7 @@ Only the Tilt images accept the dev tokens (`-tags authdev`). The production ima
 | Token | Service | Identity |
 |-------|---------|----------|
 | `DYNAMOS_USER_TOKEN` | api-gateway | user `jorrit.stutterheim@cloudnation.nl` |
-| `DYNAMOS_OPERATOR_TOKEN` | orchestrator | service `dynamos-operator`, scopes `orchestrator:read`, `orchestrator:write` |
+| `DYNAMOS_OPERATOR_TOKEN` | orchestrator, negotiation-service | service `dynamos-operator`, scopes `orchestrator:read`, `orchestrator:write` (orchestrator) and `negotiation-service:internal` (negotiation-service) |
 
 `scripts/test_system_behavior.py` reads both variables. `go/cmd/loadtest` reads the orchestrator token from `DYNAMOS_TOKEN`.
 
@@ -83,11 +87,58 @@ If `rotate` stops before it is complete, run it again. It continues from the ste
 |-----|-----------|--------|
 | `orchestrator` | `uva`, `vu`, `surf` | `orchestrator` |
 | `transfer-process-service` | `api-gateway` | the three transfer-process-service deployments |
+| `dsp-connector` | the three catalog-service, the three transfer-process-service and the three negotiation-service deployments | the three dsp-connector deployments |
 
 Dev tokens and RabbitMQ passwords have no overlap:
 
 - `rotate dev-user-token` (or `dev-operator-token`) replaces the token and restarts the service that accepts it.
 - `rotate rabbitmq` replaces all RabbitMQ passwords and restarts all services with a sidecar. Open connections stay up. Running jobs keep their connection; new jobs use the new password.
+
+## Run the DSP services without Kubernetes
+
+catalog-service, transfer-process-service and negotiation-service do not start without `AUTH_PROVIDERS`, and dsp-connector does not start without `TOKEN_ISSUER_PROVIDER`. This is also true for `go run -tags local`. To run them on your computer (for example for the DSP TCK), make a key pair and give each service its half:
+
+```bash
+cd go
+go run ./cmd/authtool keygen -name dsp-connector -out ../.dev/auth-local
+
+AUTH_PROVIDERS=jwt \
+AUTH_JWT_ISSUER=dynamos-dsp-connector \
+AUTH_JWT_AUDIENCE=catalog-service \
+AUTH_JWT_PUBLIC_KEY_FILES=../.dev/auth-local/dsp-connector.pub.pem \
+DATA_STEWARD_NAME=VU go run -tags local ./cmd/catalog-service
+
+AUTH_PROVIDERS=jwt \
+AUTH_JWT_ISSUER=dynamos-dsp-connector \
+AUTH_JWT_AUDIENCE=transfer-process-service \
+AUTH_JWT_PUBLIC_KEY_FILES=../.dev/auth-local/dsp-connector.pub.pem \
+DATA_STEWARD_NAME=VU go run -tags local ./cmd/transfer-process-service
+
+AUTH_PROVIDERS=jwt \
+AUTH_JWT_ISSUER=dynamos-dsp-connector \
+AUTH_JWT_AUDIENCE=negotiation-service \
+AUTH_JWT_PUBLIC_KEY_FILES=../.dev/auth-local/dsp-connector.pub.pem \
+DATA_STEWARD_NAME=VU go run -tags local ./cmd/negotiation-service
+
+TOKEN_ISSUER_PROVIDER=jwt \
+TOKEN_ISSUER_JWT_ISSUER=dynamos-dsp-connector \
+TOKEN_ISSUER_JWT_PRIVATE_KEY_FILE=../.dev/auth-local/dsp-connector.key.pem \
+DAT_AUDIENCE='did:web:localhost%3A8090' \
+DID_WEB_ALLOWED_HOSTS=localhost:9999 \
+DATA_STEWARD_NAME=VU go run -tags local ./cmd/dsp-connector
+```
+
+To call the negotiation-service internal API by hand (as the operator, or for the TCK auto-responders in `NEGOTIATION_SERVICE_TOKEN`), mint a token with the local key:
+
+```bash
+go run ./cmd/authtool token -key ../.dev/auth-local/dsp-connector.key.pem \
+  -issuer dynamos-dsp-connector -sub my-operator -kind service \
+  -aud negotiation-service -scope negotiation-service:internal -ttl 30m
+```
+
+Use this only with a local key. Do not sign operator tokens with the cluster key of dsp-connector.
+
+The DSP TCK workflow (`.github/workflows/dsp-tck.yml`) does the same with a key pair that it makes for each run.
 
 ## RabbitMQ users
 
@@ -119,6 +170,20 @@ To open the management UI, run `./dynamos-dev.sh tokens`, then log in as `dynamo
 | `staticdev: provider is disabled in this build` | The image was built without `-tags authdev`. Use the Tilt image, or remove `static-dev` from the configuration. |
 | A pod stays in `ContainerCreating` with `secret "dynamos-auth" not found` | Run `scripts/auth-secrets.sh` (or `./dynamos-dev.sh up`). |
 | `401` from api-gateway or the orchestrator | The token is missing, expired, from another issuer, or for another audience. The service log has the reason (never the token). |
+| dsp-connector: `transfer-process-service returned 401` | transfer-process-service does not trust the key of dsp-connector. Run `scripts/auth-secrets.sh`, then restart the transfer-process-service pods. |
+| dsp-connector: `catalog-service returned 401` | catalog-service does not trust the key of dsp-connector. Run `scripts/auth-secrets.sh`, then restart the catalog-service pods. |
+| `403` from catalog-service | The token is not a service token, or it does not have the scope `catalog-service:internal`. Only dsp-connector can call the internal API. |
+| `403` from transfer-process-service | The token is not a service token, or it does not have the scope `transfer-process-service:internal`. Only dsp-connector can call the internal API. |
+| `401` or `403` from negotiation-service | The token is missing, from another issuer, for another audience, a `participant` token, or without the scope `negotiation-service:internal`. In Tilt, operators use `$DYNAMOS_OPERATOR_TOKEN`. |
+| `403` from catalog-service, negotiation-service or transfer-process-service, and the service log has no `internal API request rejected` line | The Linkerd proxy refused the caller: its mesh identity is not in `meshPolicy.allowedClients`. Only dsp-connector can call these services in the cluster. Use `kubectl port-forward` for manual calls. |
+| `401` from a DSP endpoint of dsp-connector for every participant | `DAT_AUDIENCE` is empty (dsp-connector logs this at startup). Set `datAudience.<party>` to the DID of this connector. |
+| `401` from a DSP endpoint for one participant, and the dsp-connector log has `token is not for this connector`, `missing exp claim`, `token is expired` or `valid for longer than` | The DAT of the participant breaks a claim rule. The participant must ask its STS for a token with `aud` = the DID of this connector and a short lifetime. A static `PARTY_DAT` from another DYNAMOS must follow the same rules. |
+| `403` from api-gateway, and its log has `participant token subject is not a DID` | A participant token names a user name, not a DID. Only DSP participants (DIDs) get participant tokens. End users need a `user` token from the identity provider. |
+| transfer-process-service: `transfer participant is not a DID` | The transfer record holds a participant that is not a DID, so no job starts. A DSP transfer always has the verified DID of the participant. |
+| `401` from a DSP endpoint, and the dsp-connector log has `not in DID_WEB_ALLOWED_HOSTS` | The DID host of the participant is not allowed. Add it to `didWebAllowedHosts`. An empty list refuses every DAT (dsp-connector logs this at startup). |
+| `503` `identity-unavailable` from a DSP endpoint | dsp-connector could not fetch the DID document of the participant: the host is down, too slow (`DID_WEB_TIMEOUT`), or answers `5xx` or `429`. The log has `DID document unavailable` and the reason. |
+| `403 forbidden` from `/negotiations/initiate` or `/transfers/initiate` | The DID of the caller is not in `CONSUMER_INITIATORS` of dsp-connector (Helm value `consumerInitiators`). The default list is empty. |
+| A remote Provider refuses a Consumer-role message from DYNAMOS (`401`) | negotiation-service or transfer-process-service has no own credential. Set `PARTY_DAT` (or the `STS_*` settings) on both services. DYNAMOS no longer forwards the initiate caller's DAT. |
 | `403` from the orchestrator | The token has no `orchestrator:write` scope (or no `orchestrator:read` scope for a read). |
 | `403` from an agent | The job token is for another job or user. |
 | Sidecar: `Exception (403) Reason: "username or password not allowed"` | The pod has an old RabbitMQ password or user. Run `scripts/auth-secrets.sh`, then restart the pod. |

@@ -22,6 +22,9 @@ jobs:
     env:
       CAT_CN_CONTAINER: dsp-tck-cat-cn
       TP_CONTAINER: dsp-tck-tp
+      # The DID of the dsp-connector under test. The TCK's DAT has it in
+      # "aud", and dsp-connector accepts it through DAT_AUDIENCE.
+      TCK_CONNECTOR_DID: did:web:localhost%3A8090
     steps:
       - uses: actions/checkout@v4
 
@@ -63,13 +66,49 @@ jobs:
           go run cmd/dsp-connector/tck/seed_cn_datasets.go
           go run cmd/dsp-connector/tck/seed_tp_negotiation.go
 
+      # dsp-connector signs a service token for each internal API call, and
+      # catalog-service, transfer-process-service and negotiation-service
+      # accept only these tokens. The key pair exists only for this run. Same settings as the
+      # Helm charts.
+      - name: Make internal auth key
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/auth"
+          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/auth/dsp-connector.key.pem"
+          openssl pkey -in "$RUNNER_TEMP/auth/dsp-connector.key.pem" -pubout -out "$RUNNER_TEMP/auth/dsp-connector.pub.pem"
+
       - name: Start catalog-service, negotiation-service, transfer-process-service, dsp-connector
         working-directory: go
+        env:
+          AUTH_KEYS: ${{ runner.temp }}/auth
         run: |
-          DATA_STEWARD_NAME=VU nohup go run -tags local ./cmd/catalog-service > /tmp/catalog-service.log 2>&1 &
-          DATA_STEWARD_NAME=VU CONSUMER_AUTO_NEGOTIATE=false nohup go run -tags local ./cmd/negotiation-service > /tmp/negotiation-service.log 2>&1 &
-          DATA_STEWARD_NAME=VU nohup go run -tags local ./cmd/transfer-process-service > /tmp/transfer-process-service.log 2>&1 &
-          DATA_STEWARD_NAME=VU nohup go run -tags local ./cmd/dsp-connector > /tmp/dsp-connector.log 2>&1 &
+          DATA_STEWARD_NAME=VU \
+            AUTH_PROVIDERS=jwt \
+            AUTH_JWT_ISSUER=dynamos-dsp-connector \
+            AUTH_JWT_AUDIENCE=catalog-service \
+            AUTH_JWT_PUBLIC_KEY_FILES="$AUTH_KEYS/dsp-connector.pub.pem" \
+            nohup go run -tags local ./cmd/catalog-service > /tmp/catalog-service.log 2>&1 &
+          DATA_STEWARD_NAME=VU CONSUMER_AUTO_NEGOTIATE=false \
+            AUTH_PROVIDERS=jwt \
+            AUTH_JWT_ISSUER=dynamos-dsp-connector \
+            AUTH_JWT_AUDIENCE=negotiation-service \
+            AUTH_JWT_PUBLIC_KEY_FILES="$AUTH_KEYS/dsp-connector.pub.pem" \
+            nohup go run -tags local ./cmd/negotiation-service > /tmp/negotiation-service.log 2>&1 &
+          DATA_STEWARD_NAME=VU \
+            AUTH_PROVIDERS=jwt \
+            AUTH_JWT_ISSUER=dynamos-dsp-connector \
+            AUTH_JWT_AUDIENCE=transfer-process-service \
+            AUTH_JWT_PUBLIC_KEY_FILES="$AUTH_KEYS/dsp-connector.pub.pem" \
+            nohup go run -tags local ./cmd/transfer-process-service > /tmp/transfer-process-service.log 2>&1 &
+          # The TCK starts Consumer-role negotiations (CN_C) through
+          # /negotiations/initiate with its fixture identity.
+          DATA_STEWARD_NAME=VU \
+            CONSUMER_INITIATORS='did:web:localhost%3A9999' \
+            DAT_AUDIENCE="$TCK_CONNECTOR_DID" \
+            DID_WEB_ALLOWED_HOSTS=localhost:9999 \
+            TOKEN_ISSUER_PROVIDER=jwt \
+            TOKEN_ISSUER_JWT_ISSUER=dynamos-dsp-connector \
+            TOKEN_ISSUER_JWT_PRIVATE_KEY_FILE="$AUTH_KEYS/dsp-connector.key.pem" \
+            nohup go run -tags local ./cmd/dsp-connector > /tmp/dsp-connector.log 2>&1 &
           pids=()
           for port in 8091 8092 8093 8090; do
             (
@@ -88,13 +127,16 @@ jobs:
           done
           exit $status
 
-      # Serves fixture/.well-known/did.json so dsp-connector can resolve the
-      # TCK's own DAT-signing DID (dat_verification.go) - same as run-tck.sh
-      # does for a local run.
-      - name: Serve fixture DID document
+      # Makes the TCK's identity for this run (gen_fixture.go): a new key,
+      # its DID document and a DAT for $TCK_CONNECTOR_DID that is valid for
+      # 20 minutes (longer than the job timeout). Then serves the DID
+      # document so dsp-connector can resolve the TCK's DAT-signing DID
+      # (dat_verification.go) - same as run-tck.sh does for a local run.
+      - name: Make and serve the TCK identity
         working-directory: go/cmd/dsp-connector/tck
         run: |
-          nohup python3 -m http.server 9999 --directory fixture > /tmp/fixture-did.log 2>&1 &
+          go run gen_fixture.go -out "$RUNNER_TEMP/fixture" -aud "$TCK_CONNECTOR_DID" -ttl 20m > "$RUNNER_TEMP/tck-dat"
+          nohup python3 -m http.server 9999 --directory "$RUNNER_TEMP/fixture" > /tmp/fixture-did.log 2>&1 &
           for i in $(seq 1 10); do
             curl -sf http://localhost:9999/.well-known/did.json > /dev/null && exit 0
             sleep 1
@@ -110,9 +152,20 @@ jobs:
       # see negotiation-service/main.go's own doc comment on that flag).
       # Safe to run together (#83, confirmed live): disjoint dataset-id
       # namespaces (cn01xx vs cnc01xx).
+      # The auto-responders play the Provider-side operator, so they call
+      # the negotiation-service internal API. In CI they get a token signed
+      # with the run's key; a real deployment gives operators their own
+      # identity provider instead.
       - name: Start TCK auto-responders
         working-directory: go
+        env:
+          AUTH_KEYS: ${{ runner.temp }}/auth
         run: |
+          NEGOTIATION_SERVICE_TOKEN=$(go run ./cmd/authtool token \
+            -key "$AUTH_KEYS/dsp-connector.key.pem" -issuer dynamos-dsp-connector \
+            -sub tck-auto-responder -kind service -aud negotiation-service \
+            -scope negotiation-service:internal -ttl 30m | tail -1)
+          export NEGOTIATION_SERVICE_TOKEN
           nohup go run cmd/dsp-connector/tck/tck_auto_responder.go > /tmp/tck-auto-responder.log 2>&1 &
           nohup go run cmd/dsp-connector/tck/tck_auto_responder_consumer.go > /tmp/tck-auto-responder-consumer.log 2>&1 &
           sleep 3
@@ -127,7 +180,8 @@ jobs:
       - name: Run DSP TCK (CAT, MET, CN, CN_C)
         working-directory: go/cmd/dsp-connector/tck
         run: |
-          sed 's/^dataspacetck.filters.tags.include=.*/dataspacetck.filters.tags.include=dsp-cat,dsp-cn/' \
+          sed -e 's/^dataspacetck.filters.tags.include=.*/dataspacetck.filters.tags.include=dsp-cat,dsp-cn/' \
+            -e "s|__TCK_DAT__|$(cat "$RUNNER_TEMP/tck-dat")|" \
             tck.properties > /tmp/tck.properties.cat-cn
           timeout -k 10s 5m docker run --rm --name "$CAT_CN_CONTAINER" \
             --add-host "host.docker.internal:host-gateway" \
@@ -155,7 +209,8 @@ jobs:
       - name: Run DSP TCK (TP:03-01/02)
         working-directory: go/cmd/dsp-connector/tck
         run: |
-          sed 's/^dataspacetck.filters.tags.include=.*/dataspacetck.filters.tags.include=dsp-tp/' \
+          sed -e 's/^dataspacetck.filters.tags.include=.*/dataspacetck.filters.tags.include=dsp-tp/' \
+            -e "s|__TCK_DAT__|$(cat "$RUNNER_TEMP/tck-dat")|" \
             tck.properties > /tmp/tck.properties.tp
           timeout -k 10s 90s docker run --rm --name "$TP_CONTAINER" \
             --add-host "host.docker.internal:host-gateway" \

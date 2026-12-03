@@ -66,6 +66,11 @@ func gatewayToken(ctx context.Context, participant string) (string, error) {
 	if participant == "" {
 		return "", errors.New("transfer has no participant to act for")
 	}
+	// api-gateway refuses a participant token without a DID subject. Do
+	// not mint one: a user name here would let the job run as that user.
+	if !api.ValidParticipantDID(participant) {
+		return "", errors.New("transfer participant is not a DID")
+	}
 	tok, err := gatewayTokenIssuer.Issue(ctx,
 		auth.Principal{Subject: participant, Kind: auth.KindParticipant},
 		auth.Grant{

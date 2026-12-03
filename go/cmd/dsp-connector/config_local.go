@@ -26,7 +26,7 @@ var transferServiceURL = "http://localhost:8093"
 var apiVersion = "/api/v1"
 
 // didWebScheme: no real TLS anywhere in local dev or the TCK harness, so
-// did:web resolution (dat_verification.go) uses plain http here. Same
+// did:web resolution (pkg/auth/dat) uses plain http here. Same
 // relaxation MVD's own local deployment makes (edc.iam.did.web.use.https:
 // "false"), not a DYNAMOS-specific shortcut.
 var didWebScheme = "http"

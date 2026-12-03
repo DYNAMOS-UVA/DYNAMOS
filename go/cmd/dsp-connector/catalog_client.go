@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"time"
 
+	"github.com/DYNAMOS-UVA/DYNAMOS/pkg/api"
 	"github.com/DYNAMOS-UVA/DYNAMOS/pkg/catalog"
 )
 
@@ -18,7 +18,9 @@ var (
 	ErrDatasetNotFound     = errors.New("catalog-service: dataset not found")
 )
 
-var catalogServiceClient = &http.Client{Timeout: 5 * time.Second}
+// catalogServiceClient sends a service token with each call (see
+// internal_auth.go).
+var catalogServiceClient = internalServiceClient(func() string { return catalogServiceAudience }, api.CatalogServiceScope)
 
 // catalogServiceErrorCodes maps catalog-service's internal-API error codes
 // (go/cmd/catalog-service/catalog_handler.go) to this package's sentinels.
@@ -36,7 +38,7 @@ func errorFromResponse(resp *http.Response) error {
 
 // fetchCatalog calls catalog-service's GET /internal/v1/catalog (issue #28)
 // for participant (an email for a non-DSP-adjacent caller, or a verified
-// DID for a real DSP request post-#56 - see dat_verification.go), replacing
+// DID for a real DSP request post-#56 - see pkg/auth/dat), replacing
 // the old catalog.LoadConfig + BuildCatalog path (issue #9) now that catalog
 // data lives in etcd, not a static file.
 func fetchCatalog(participant string) (*catalog.Catalog, error) {

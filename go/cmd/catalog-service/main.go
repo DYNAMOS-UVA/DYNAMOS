@@ -35,16 +35,14 @@ func main() {
 		etcdEndpoints = v
 	}
 
+	// Before etcd: a bad auth configuration must stop the process at once.
+	verifier := mustBuildInternalVerifier()
+
 	etcdClient = etcd.GetEtcdClient(etcdEndpoints)
 	defer etcdClient.Close()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", healthHandler)
-	mux.HandleFunc("/internal/v1/catalog", internalCatalogHandler)
-	mux.HandleFunc("/internal/v1/catalog/datasets/{id}", internalDatasetHandler)
-
 	logger.Sugar().Infow("Starting catalog-service http server", "port", port, "party", party)
-	if err := http.ListenAndServe(port, mux); err != nil {
+	if err := http.ListenAndServe(port, newServer(verifier)); err != nil {
 		logger.Sugar().Fatalf("Error starting HTTP server: %v", err)
 	}
 }

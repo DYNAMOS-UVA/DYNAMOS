@@ -44,6 +44,22 @@ func main() {
 		connectorBaseURL = v
 	}
 
+	configureInternalAuth()
+	configureConsumerInitiators()
+	configureDSPAuth()
+
+	mux := newMux()
+
+	logger.Sugar().Infow("Starting dsp-connector http server", "port", port, "apiVersion", apiVersion)
+	if err := http.ListenAndServe(port, mux); err != nil {
+		logger.Sugar().Fatalf("Error starting HTTP server: %v", err)
+	}
+}
+
+// newMux returns the routes of the connector. /health and the version
+// endpoints are open; every DSP handler runs behind dspAuth (see
+// dsp_auth.go and TestEveryDSPRouteNeedsADAT).
+func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", healthHandler)
 	// DSP version/metadata discovery endpoint - spec-required, unversioned,
@@ -143,9 +159,5 @@ func main() {
 	// literal-third-segment shape as start/completion/termination/suspension
 	// above, no collision risk.
 	mux.HandleFunc(apiVersion+"/transfers/{providerPid}/result", transferResultHandler)
-
-	logger.Sugar().Infow("Starting dsp-connector http server", "port", port, "apiVersion", apiVersion)
-	if err := http.ListenAndServe(port, mux); err != nil {
-		logger.Sugar().Fatalf("Error starting HTTP server: %v", err)
-	}
+	return mux
 }

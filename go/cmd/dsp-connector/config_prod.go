@@ -33,7 +33,7 @@ var transferServiceURL = "http://transfer-process-service.transfer-process-servi
 // internal convention (see api-gateway) without deviating from the spec.
 var apiVersion = "/api/v1"
 
-// didWebScheme: real did:web resolution (dat_verification.go) always uses
+// didWebScheme: real did:web resolution (pkg/auth/dat) always uses
 // https in prod, per spec. Only local/TCK builds relax this (config_local.go).
 var didWebScheme = "https"
 

@@ -8,11 +8,11 @@ import (
 )
 
 func TestNewTransferProcess(t *testing.T) {
-	tp := newTransferProcess("VU", "urn:example:consumer:1", "consumer@example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
+	tp := newTransferProcess("VU", "urn:example:consumer:1", "did:web:consumer.example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
 
 	assert.Equal(t, "VU", tp.Party)
 	assert.Equal(t, "urn:example:consumer:1", tp.ConsumerPid)
-	assert.Equal(t, "consumer@example.com", tp.Participant)
+	assert.Equal(t, "did:web:consumer.example.com", tp.Participant)
 	assert.Equal(t, "urn:example:agreement:1", tp.AgreementId)
 	assert.Equal(t, "example:HTTP_PULL", tp.Format)
 	assert.Equal(t, StateRequested, tp.State)
@@ -22,7 +22,7 @@ func TestNewTransferProcess(t *testing.T) {
 }
 
 func TestTransition_ValidPath(t *testing.T) {
-	tp := newTransferProcess("VU", "urn:example:consumer:1", "consumer@example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
+	tp := newTransferProcess("VU", "urn:example:consumer:1", "did:web:consumer.example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
 
 	require.NoError(t, tp.transition(StateStarted, StateRequested, StateSuspended))
 	assert.Equal(t, StateStarted, tp.State)
@@ -34,7 +34,7 @@ func TestTransition_ValidPath(t *testing.T) {
 func TestTransition_SuspendResumeLoop(t *testing.T) {
 	// STARTED and SUSPENDED can loop before COMPLETED. This pause/resume
 	// path does not exist in negotiation's state machine.
-	tp := newTransferProcess("VU", "urn:example:consumer:1", "consumer@example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
+	tp := newTransferProcess("VU", "urn:example:consumer:1", "did:web:consumer.example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
 
 	require.NoError(t, tp.transition(StateStarted, StateRequested, StateSuspended))
 	require.NoError(t, tp.transition(StateSuspended, StateStarted))
@@ -43,7 +43,7 @@ func TestTransition_SuspendResumeLoop(t *testing.T) {
 }
 
 func TestTransition_RejectsWrongSourceState(t *testing.T) {
-	tp := newTransferProcess("VU", "urn:example:consumer:1", "consumer@example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
+	tp := newTransferProcess("VU", "urn:example:consumer:1", "did:web:consumer.example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
 
 	err := tp.transition(StateCompleted, StateStarted)
 	assert.ErrorIs(t, err, ErrInvalidTransition)
@@ -51,7 +51,7 @@ func TestTransition_RejectsWrongSourceState(t *testing.T) {
 }
 
 func TestTransition_CompletedIsDeadEnd(t *testing.T) {
-	tp := newTransferProcess("VU", "urn:example:consumer:1", "consumer@example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
+	tp := newTransferProcess("VU", "urn:example:consumer:1", "did:web:consumer.example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
 	require.NoError(t, tp.transition(StateStarted, StateRequested, StateSuspended))
 	require.NoError(t, tp.transition(StateCompleted, StateStarted))
 
@@ -60,7 +60,7 @@ func TestTransition_CompletedIsDeadEnd(t *testing.T) {
 }
 
 func TestTransition_TerminatedIsDeadEnd(t *testing.T) {
-	tp := newTransferProcess("VU", "urn:example:consumer:1", "consumer@example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
+	tp := newTransferProcess("VU", "urn:example:consumer:1", "did:web:consumer.example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", nil)
 	require.NoError(t, tp.transition(StateTerminated, StateRequested))
 
 	err := tp.transition(StateStarted, StateRequested, StateSuspended, StateTerminated)
@@ -82,7 +82,7 @@ func TestNewConsumerTransferProcess(t *testing.T) {
 }
 
 func TestTransferProcess_Clone(t *testing.T) {
-	tp := newTransferProcess("VU", "urn:example:consumer:1", "consumer@example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", []byte(`{"endpoint":"http://example.com"}`))
+	tp := newTransferProcess("VU", "urn:example:consumer:1", "did:web:consumer.example.com", "urn:example:agreement:1", "example:HTTP_PULL", "https://consumer.example.com/callback", []byte(`{"endpoint":"http://example.com"}`))
 	c := tp.clone()
 
 	assert.Equal(t, tp.ProviderPid, c.ProviderPid)

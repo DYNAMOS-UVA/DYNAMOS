@@ -30,10 +30,35 @@ spec:
           value: {{ .Values.negotiationServiceURL.uva | quote }}
         - name: TRANSFER_SERVICE_URL
           value: {{ .Values.transferServiceURL.uva | quote }}
+        {{- with .Values.consumerInitiators }}
+        - name: CONSUMER_INITIATORS
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.datAudience.uva }}
+        - name: DAT_AUDIENCE
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.datMaxLifetime }}
+        - name: DAT_MAX_LIFETIME
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.didWebAllowedHosts }}
+        - name: DID_WEB_ALLOWED_HOSTS
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.didWebTimeout }}
+        - name: DID_WEB_TIMEOUT
+          value: {{ . | quote }}
+        {{- end }}
         {{- if .Values.didWebScheme }}
         - name: DID_WEB_SCHEME
           value: {{ .Values.didWebScheme | quote }}
         {{- end }}
+        {{- include "dynamos.authEnv" . | trim | nindent 8 }}
+        volumeMounts:
+        {{- include "dynamos.authVolumeMount" . | nindent 8 }}
+      volumes:
+      {{- include "dynamos.authVolume" . | nindent 6 }}
 
 ---
 

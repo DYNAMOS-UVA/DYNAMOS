@@ -135,6 +135,12 @@ func mapTransferServiceError(w http.ResponseWriter, providerPid, consumerPid str
 		writeTransferError(w, http.StatusNotFound, providerPid, consumerPid, "not-found", "Transfer process not found.")
 		return
 	}
+	if errors.Is(err, ErrAgreementNotFound) || errors.Is(err, ErrInvalidAgreement) {
+		// Same answer as validateAgreementId gives for the same problem.
+		logger.Sugar().Infow("Transfer request denied by transfer-process-service: invalid agreement", "consumerPid", consumerPid, "error", err)
+		writeTransferError(w, http.StatusBadRequest, providerPid, consumerPid, "invalid-agreement", err.Error())
+		return
+	}
 	if errors.Is(err, ErrTransferInvalidTransition) {
 		logger.Sugar().Infow("Transfer state transition rejected", "providerPid", providerPid, "error", err)
 		writeTransferError(w, http.StatusBadRequest, providerPid, consumerPid, "invalid-transition", "This message is not valid for the transfer's current state.")
@@ -217,14 +223,16 @@ func decodeTransferRequest(r *http.Request) (*transferRequestMessage, error) {
 // Transfer Process HTTPS Binding: starts a new transfer in REQUESTED,
 // validating agreementId against a FINALIZED negotiation before creating
 // anything in transfer-process-service.
-func transferRequestInitHandler(w http.ResponseWriter, r *http.Request) {
+var transferRequestInitHandler = dspAuth(providerTransferAuthErrors, serveTransferRequestInit)
+
+func serveTransferRequestInit(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, "", "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeTransferError(w, http.StatusUnauthorized, "", "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -255,16 +263,18 @@ func transferRequestInitHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // transferGetHandler implements GET /transfers/:providerPid.
-func transferGetHandler(w http.ResponseWriter, r *http.Request) {
+var transferGetHandler = dspAuth(providerTransferAuthErrors, serveTransferGet)
+
+func serveTransferGet(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -293,16 +303,18 @@ func transferGetHandler(w http.ResponseWriter, r *http.Request) {
 // and lets transfer-process-service's own transition rules (REQUESTED or
 // SUSPENDED -> STARTED) decide what is valid; anything else comes back as
 // a 400 invalid-transition.
-func transferStartHandler(w http.ResponseWriter, r *http.Request) {
+var transferStartHandler = dspAuth(providerTransferAuthErrors, serveTransferStart)
+
+func serveTransferStart(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -344,16 +356,18 @@ func transferStartHandler(w http.ResponseWriter, r *http.Request) {
 
 // transferCompletionHandler implements
 // POST /transfers/:providerPid/completion.
-func transferCompletionHandler(w http.ResponseWriter, r *http.Request) {
+var transferCompletionHandler = dspAuth(providerTransferAuthErrors, serveTransferCompletion)
+
+func serveTransferCompletion(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -395,16 +409,18 @@ func transferCompletionHandler(w http.ResponseWriter, r *http.Request) {
 
 // transferSuspensionHandler implements
 // POST /transfers/:providerPid/suspension. code and reason are logged only.
-func transferSuspensionHandler(w http.ResponseWriter, r *http.Request) {
+var transferSuspensionHandler = dspAuth(providerTransferAuthErrors, serveTransferSuspension)
+
+func serveTransferSuspension(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 
@@ -450,16 +466,18 @@ func transferSuspensionHandler(w http.ResponseWriter, r *http.Request) {
 // transferTerminationHandler implements
 // POST /transfers/:providerPid/termination. code and reason are logged
 // only, same as transferSuspensionHandler.
-func transferTerminationHandler(w http.ResponseWriter, r *http.Request) {
+var transferTerminationHandler = dspAuth(providerTransferAuthErrors, serveTransferTermination)
+
+func serveTransferTermination(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	providerPid := r.PathValue("providerPid")
 
-	participant, ok := participantFromRequest(r)
+	participant, ok := participantFrom(r)
 	if !ok {
-		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", "An Authorization header identifying the requesting participant is required.")
+		writeTransferError(w, http.StatusUnauthorized, providerPid, "", "missing-authorization", missingAuthorizationMessage)
 		return
 	}
 

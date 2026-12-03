@@ -85,7 +85,7 @@ func TestTriggerJobAndDeliver_Success(t *testing.T) {
 		w.Write([]byte(`{"jobId":"job-1","responses":["42"]}`))
 	})
 
-	tp := newTransferProcess("VU", "urn:example:consumer:success", "consumer@example.com", "urn:example:agreement:1", "dynamos:sqlDataRequest", consumer.url, json.RawMessage(`{"query":"SELECT 1"}`))
+	tp := newTransferProcess("VU", "urn:example:consumer:success", "did:web:consumer.example.com", "urn:example:agreement:1", "dynamos:sqlDataRequest", consumer.url, json.RawMessage(`{"query":"SELECT 1"}`))
 	require.NoError(t, store.Save(tp))
 
 	triggerJobAndDeliver(tp.ProviderPid)
@@ -112,7 +112,7 @@ func TestTriggerJobAndDeliver_JobFailure(t *testing.T) {
 		http.Error(w, "boom", http.StatusInternalServerError)
 	})
 
-	tp := newTransferProcess("VU", "urn:example:consumer:failure", "consumer@example.com", "urn:example:agreement:1", "dynamos:sqlDataRequest", consumer.url, json.RawMessage(`{"query":"SELECT 1"}`))
+	tp := newTransferProcess("VU", "urn:example:consumer:failure", "did:web:consumer.example.com", "urn:example:agreement:1", "dynamos:sqlDataRequest", consumer.url, json.RawMessage(`{"query":"SELECT 1"}`))
 	require.NoError(t, store.Save(tp))
 
 	triggerJobAndDeliver(tp.ProviderPid)
@@ -139,7 +139,7 @@ func TestTriggerJobAndDeliver_LostRaceToConsumerTermination(t *testing.T) {
 		w.Write([]byte(`{"jobId":"job-1","responses":["42"]}`))
 	})
 
-	tp := newTransferProcess("VU", "urn:example:consumer:race", "consumer@example.com", "urn:example:agreement:1", "dynamos:sqlDataRequest", consumer.url, json.RawMessage(`{"query":"SELECT 1"}`))
+	tp := newTransferProcess("VU", "urn:example:consumer:race", "did:web:consumer.example.com", "urn:example:agreement:1", "dynamos:sqlDataRequest", consumer.url, json.RawMessage(`{"query":"SELECT 1"}`))
 	require.NoError(t, store.Save(tp))
 
 	// Simulate the Consumer terminating the transfer before the job
@@ -170,7 +170,7 @@ func TestTriggerJobAndDeliver_NoJobSpec_LeavesRequested(t *testing.T) {
 	store = newIntegrationStore(t)
 	consumer := startFixtureConsumerCallback(t)
 
-	tp := newTransferProcess("VU", "urn:example:consumer:nojobspec", "consumer@example.com", "urn:example:agreement:1", "example:HTTP_PULL", consumer.url, nil)
+	tp := newTransferProcess("VU", "urn:example:consumer:nojobspec", "did:web:consumer.example.com", "urn:example:agreement:1", "example:HTTP_PULL", consumer.url, nil)
 	require.NoError(t, store.Save(tp))
 
 	triggerJobAndDeliver(tp.ProviderPid)
