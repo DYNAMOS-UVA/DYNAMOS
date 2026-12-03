@@ -23,7 +23,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
+          go-version: '1.27'
 
       # cmd/archetype_playground/pseudocode.go is a pre-existing, tracked
       # file containing literal pseudocode, not valid Go (predates this
