@@ -30,7 +30,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
+          go-version: '1.27'
 
       # Standalone etcd container, not the real kind cluster (which
       # dev/dynamos-configuration.sh stands up) - the 3 DSP services below
