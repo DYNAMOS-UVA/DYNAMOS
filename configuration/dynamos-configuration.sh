@@ -170,14 +170,17 @@ else
     kubectl create namespace linkerd-jaeger --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 fi
 
+# RabbitMQ (core chart) does not start without its Erlang cookie, so make
+# the Secrets first. This step does not need a running broker.
+echo "Installing auth keys and Secrets..."
+"${DYNAMOS_ROOT}/scripts/auth-secrets.sh" secrets
+
 echo "Installing DYNAMOS core..."
 helm upgrade -i -f ${core_chart}/values.yaml core ${core_chart} --set hostPath=${DYNAMOS_HOST_ROOT}
 
-# Keys for the job and service tokens, and one RabbitMQ user per service.
-# The services do not start without the "dynamos-auth" and
-# "dynamos-rabbitmq" Secrets. The script does not replace existing keys or
-# passwords, and it waits until RabbitMQ is ready.
-echo "Installing auth keys, RabbitMQ users and Secrets..."
+# One RabbitMQ user per service. The script waits until RabbitMQ is ready.
+# It does not replace existing keys or passwords.
+echo "Configuring the RabbitMQ users..."
 "${DYNAMOS_ROOT}/scripts/auth-secrets.sh"
 
 echo "Installing orchestrator layer..."

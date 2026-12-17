@@ -7,9 +7,6 @@ rabbitmq:
     - 5672:5672
     - 15672:15672
   env:
-    RABBITMQ_ERLANG_COOKIE: "mysecretcookie"
-    RABBITMQ_DEFAULT_USER: "guest"
-    RABBITMQ_DEFAULT_PASS: "guest"
     RABBITMQ_LOGS: "-"
 
 hostPath: default
