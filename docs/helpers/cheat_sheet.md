@@ -150,7 +150,22 @@ kubectl get svc --namespace ingress nginx
 
 # RabbitMQ
 ## See RabbitMQ information
-Go to http://localhost:30000/ and log in as `dynamos-admin`. Get the password with `./dynamos-dev.sh tokens` (`DYNAMOS_RABBITMQ_ADMIN_PASSWORD`). Here you can view queues and other things.
+RabbitMQ is not exposed outside the cluster. To open the management UI:
+
+1. Forward the port. Keep this command running:
+   ```sh
+   kubectl port-forward -n core svc/rabbitmq 15672:15672
+   ```
+2. Show the password with `./dynamos-dev.sh tokens`. It is the value of `DYNAMOS_RABBITMQ_ADMIN_PASSWORD`.
+3. Open http://localhost:15672/ and log in as `dynamos-admin`.
+
+The UI shows the queues, the connections and the users.
+
+## Connect a local sidecar
+A sidecar that you build with `-tags local` connects to `localhost:30020`. Forward this port first:
+```sh
+kubectl port-forward -n core svc/rabbitmq 30020:5672
+```
 
 
 # Infinite job creation (i.e., jobs removed keep being recreated in k8s)

@@ -13,6 +13,7 @@ The files are in `.dev/auth` (git ignores this directory). `AUTH_KEYS_DIR` chang
 | `dsp-connector.key.pem`, `.pub.pem` | dsp-connector signs service tokens for the internal APIs. catalog-service, transfer-process-service and negotiation-service verify them. |
 | `dev-user-token`, `dev-operator-token` | Tokens for the `static-dev` provider (Tilt only). |
 | `rabbitmq/<user>.password` | One RabbitMQ password for each user. |
+| `rabbitmq/erlang.cookie` | The Erlang cookie of RabbitMQ. It gives full control of the broker. |
 
 The Secret `dynamos-auth` (mounted at `/etc/dynamos/auth`):
 
@@ -26,10 +27,11 @@ The Secret `dynamos-auth` (mounted at `/etc/dynamos/auth`):
 | `negotiation-service` | `dsp-connector.pub.pem`, `dev-operator-token` |
 | `catalog-service` | `dsp-connector.pub.pem` |
 
-The Secret `dynamos-rabbitmq` (read by the sidecars as `AMQ_PASSWORD`):
+The Secret `dynamos-rabbitmq` (the sidecars read their password as `AMQ_PASSWORD`, the RabbitMQ pod reads the cookie):
 
 | Namespace | Keys |
 |-----------|------|
+| `core` | `erlang-cookie` |
 | `orchestrator` | `orchestrator`, `policy-enforcer` |
 | `api-gateway` | `api-gateway` |
 | `uva`, `vu`, `surf` | `agent-<s>`, `job-<s>` |
@@ -39,6 +41,7 @@ Commands:
 | Command | What it does |
 |---------|--------------|
 | `scripts/auth-secrets.sh` | Makes missing keys and passwords, applies the Secrets and the RabbitMQ users. |
+| `scripts/auth-secrets.sh secrets` | Makes missing keys and passwords and applies the Secrets. It does not need RabbitMQ. Run it before you install the core chart. |
 | `scripts/auth-secrets.sh status` | Shows each key, password and open rotation. |
 | `scripts/auth-secrets.sh --print` | Shows the dev tokens and the RabbitMQ admin password as shell exports. `./dynamos-dev.sh tokens` does the same. |
 | `scripts/auth-secrets.sh rotate NAME` | Replaces a key (see below). |
@@ -93,6 +96,19 @@ Dev tokens and RabbitMQ passwords have no overlap:
 
 - `rotate dev-user-token` (or `dev-operator-token`) replaces the token and restarts the service that accepts it.
 - `rotate rabbitmq` replaces all RabbitMQ passwords and restarts all services with a sidecar. Open connections stay up. Running jobs keep their connection; new jobs use the new password.
+
+### Rotate the RabbitMQ Erlang cookie
+
+RabbitMQ reads the cookie only when it starts. The rotation restarts the broker and closes all connections, so do it when no jobs run.
+
+1. Run `scripts/auth-secrets.sh rotate rabbitmq-cookie`. The script:
+   1. makes a new cookie and updates the Secret;
+   2. restarts RabbitMQ and waits;
+   3. restarts all services with a sidecar and waits.
+2. Wait about 30 seconds. The old service pods still take messages while they stop, so a request can get `408` in this time.
+3. Start the jobs again that stopped.
+
+The queues and the users stay. If the command stops before it is complete, run it again. It then makes another new cookie.
 
 ## Run the DSP services without Kubernetes
 
@@ -160,7 +176,38 @@ The script also:
 - removes the old users `normal_user` and `guest`;
 - writes the broker state to the definitions file on the RabbitMQ volume (`/mnt/definitions.json`), so a restart does not add the old users again.
 
-To open the management UI, run `./dynamos-dev.sh tokens`, then log in as `dynamos-admin` with `DYNAMOS_RABBITMQ_ADMIN_PASSWORD`.
+RabbitMQ has no default user. Until the script creates the users, nobody can log in.
+
+## RabbitMQ access
+
+The Service `rabbitmq` in `core` is `ClusterIP`. It has no node ports. To open the management UI:
+
+1. Run `kubectl port-forward -n core svc/rabbitmq 15672:15672`. Keep this command running.
+2. Run `./dynamos-dev.sh tokens` to show `DYNAMOS_RABBITMQ_ADMIN_PASSWORD`.
+3. Open http://localhost:15672/ and log in as `dynamos-admin`.
+
+A sidecar that you build with `-tags local` connects to `localhost:30020`. Run `kubectl port-forward -n core svc/rabbitmq 30020:5672` first.
+
+Prometheus gets the metrics in the cluster, on port 15692.
+
+## Upgrade a cluster that has the old cookie
+
+Older versions used a fixed Erlang cookie and node ports. The cookie is in the public git history, so replace it. `./dynamos-dev.sh up` does not upgrade the core chart of a cluster that exists.
+
+**Caution:** do not use `configuration/dynamos-configuration.sh` for this upgrade. It replaces the saved RabbitMQ definitions, and the broker loses its queues.
+
+Do these steps when no jobs run. The new broker gets the users and the queues, but not the messages in the queues.
+
+1. Select the cluster: `kubectl config use-context kind-dynamos`.
+2. Run `scripts/auth-secrets.sh`. The script makes the new cookie and saves the users and the queues of the broker.
+3. Upgrade the chart. This restarts RabbitMQ with the new cookie:
+   ```bash
+   helm upgrade -f charts/core/values.yaml core charts/core --set hostPath="$PWD"
+   ```
+4. Run `scripts/auth-secrets.sh` again. The script waits for the broker and checks the users.
+5. Make sure that all pods are ready: `kubectl get pods -A`. The services lose their connection to RabbitMQ, restart some times, and then connect again. You do not have to restart them.
+
+You can also delete the local cluster and make a new one with `./dynamos-dev.sh reset` and `./dynamos-dev.sh up`. This deletes all data in the cluster.
 
 ## Troubleshooting
 
@@ -186,6 +233,7 @@ To open the management UI, run `./dynamos-dev.sh tokens`, then log in as `dynamo
 | A remote Provider refuses a Consumer-role message from DYNAMOS (`401`) | negotiation-service or transfer-process-service has no own credential. Set `PARTY_DAT` (or the `STS_*` settings) on both services. DYNAMOS no longer forwards the initiate caller's DAT. |
 | `403` from the orchestrator | The token has no `orchestrator:write` scope (or no `orchestrator:read` scope for a read). |
 | `403` from an agent | The job token is for another job or user. |
+| The RabbitMQ pod stays in `ContainerCreating` with `secret "dynamos-rabbitmq" not found` | The Erlang cookie is missing. Run `scripts/auth-secrets.sh secrets`. |
 | Sidecar: `Exception (403) Reason: "username or password not allowed"` | The pod has an old RabbitMQ password or user. Run `scripts/auth-secrets.sh`, then restart the pod. |
 | Sidecar: `Dropped RabbitMQ message` | The sender may not send this message type, or the message has no `user_id`. Check that all sidecars run the same image. |
 | Sidecar: `Message to <queue> failed: broker refused the message` | The user may not publish to that routing key. Check the queue name against the table above. |

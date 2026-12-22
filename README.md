@@ -270,9 +270,19 @@ scripts/auth-secrets.sh
 scripts/auth-secrets.sh status
 ```
 
+RabbitMQ does not start without its Erlang cookie, which is in a Secret. If you install the charts by hand, use this order:
+
+1. Install the `namespaces` chart.
+2. Run `configuration/fill-rabbit-pvc.sh` from the directory `configuration`.
+3. Run `scripts/auth-secrets.sh secrets`. This command makes the Secrets and does not need RabbitMQ.
+4. Install the `core` chart.
+5. Run `scripts/auth-secrets.sh`. This command creates the RabbitMQ users.
+
 Now:
 - Each namespace has the Secret `dynamos-rabbitmq` with the RabbitMQ passwords of its services, and the Secret `dynamos-auth` with its keys.
+- The namespace `core` has the Secret `dynamos-rabbitmq` with the Erlang cookie of RabbitMQ.
 - RabbitMQ has one user per service. The old shared users `normal_user` and `guest` are removed.
+- RabbitMQ is not exposed outside the cluster. Use `kubectl port-forward` to open the management UI (see [Observability](docs/development_guide/Observability/README.md#rabbitmq)).
 
 See [docs/development_guide/Auth](docs/development_guide/Auth/README.md) for the details, the key rotation and the troubleshooting.
 
@@ -393,6 +403,7 @@ curl --location 'http://api-gateway.api-gateway.svc.cluster.local:80/api/v1/requ
 See [RabbitMQ users and auth keys](#10-rabbitmq-users-and-auth-keys) and/or [Configure Rabbit PVC](#configure-rabbit-pvc)
 
 - Is RabbitMQ running? `kubectl get pods -n core`
+- Does the RabbitMQ pod wait with `secret "dynamos-rabbitmq" not found`? Run `scripts/auth-secrets.sh secrets`.
 - Does the Secret `dynamos-rabbitmq` exist in the namespace of your crashing pod? `kubectl get secret dynamos-rabbitmq -n <NAMESPACE>`
 - Does the sidecar log show `username or password not allowed`? Run `scripts/auth-secrets.sh` again, then restart the pod.
 - See the troubleshooting table in [Auth operations](docs/development_guide/Auth/Operations.md#troubleshooting).
