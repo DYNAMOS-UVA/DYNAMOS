@@ -33,3 +33,59 @@ grafana:
   image: grafana/grafana:latest
   ports:
     - 3000:3000
+
+# NetworkPolicies (templates/networkpolicy.yaml, templates/_networkpolicy.tpl).
+# See docs/development_guide/NetworkPolicies/README.md.
+networkPolicy:
+  enabled: true
+  # Kubernetes API for promtail. Empty: Helm reads it from the cluster.
+  apiServer:
+    cidrs: []
+    ports: []
+  # Pods that may use RabbitMQ (AMQP). Add the agent and the job pods of a
+  # new data steward here.
+  rabbitmqClients:
+    - namespace: api-gateway
+      podSelector: {matchLabels: {app: api-gateway}}
+    - namespace: orchestrator
+      podSelector: {matchLabels: {app: orchestrator}}
+    - namespace: orchestrator
+      podSelector: {matchLabels: {app: policy-enforcer}}
+    - namespace: uva
+      podSelector: {matchLabels: {app: uva}}
+    - namespace: uva
+      podSelector: {matchLabels: {jobOf: uva}}
+    - namespace: vu
+      podSelector: {matchLabels: {app: vu}}
+    - namespace: vu
+      podSelector: {matchLabels: {jobOf: vu}}
+    - namespace: surf
+      podSelector: {matchLabels: {app: surf}}
+    - namespace: surf
+      podSelector: {matchLabels: {jobOf: surf}}
+  # Pods that may use etcd (client port 2379). The job pods do not use it.
+  etcdClients:
+    - namespace: api-gateway
+      podSelector: {matchLabels: {app: api-gateway}}
+    - namespace: orchestrator
+      podSelector: {matchLabels: {app: orchestrator}}
+    - namespace: orchestrator
+      podSelector: {matchLabels: {app: policy-enforcer}}
+    - namespace: uva
+      podSelector: {matchLabels: {app: uva}}
+    - namespace: vu
+      podSelector: {matchLabels: {app: vu}}
+    - namespace: surf
+      podSelector: {matchLabels: {app: surf}}
+    - namespace: catalog-service
+      podSelector: {matchLabels: {app.kubernetes.io/name: catalog-service}}
+    - namespace: negotiation-service
+      podSelector: {matchLabels: {app.kubernetes.io/name: negotiation-service}}
+    - namespace: transfer-process-service
+      podSelector: {matchLabels: {app.kubernetes.io/name: transfer-process-service}}
+  # Jaeger query API, a Grafana data source.
+  jaegerQuery:
+    namespace: linkerd-jaeger
+    podSelector: {matchLabels: {component: jaeger}}
+    ports: [16686]
+  extraPolicies: []

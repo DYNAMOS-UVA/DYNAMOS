@@ -1,0 +1,25 @@
+{{/*
+NetworkPolicies of the namespace "transfer-process-service" (see templates/_networkpolicy.tpl).
+*/}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := include "dynamos.np.config" . | fromYaml }}
+{{- $ns := .Values.Namespace }}
+{{ include "dynamos.np.namespace" (dict "np" $np "namespace" $ns) }}
+---
+# The internal transfer API (dsp-connector). The service sends the DSP
+# messages to the other party through its dsp-connector, and starts the
+# data request at api-gateway (job_execution.go).
+{{ include "dynamos.np.meta" (dict "name" "transfer-process-service" "namespace" $ns) }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: transfer-process-service
+  policyTypes: [Ingress, Egress]
+  ingress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "from" "peers" (list $np.dspConnector) "ports" (list 8080) "mesh" true) | nindent 2 }}
+  egress:
+  {{- include "dynamos.np.to" (dict "np" $np "target" "etcd" "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.to" (dict "np" $np "target" "dspConnector" "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.to" (dict "np" $np "target" "apiGateway" "mesh" true) | nindent 2 }}
+{{- include "dynamos.np.extraPolicies" (dict "np" $np "namespace" $ns) }}
+{{- end }}

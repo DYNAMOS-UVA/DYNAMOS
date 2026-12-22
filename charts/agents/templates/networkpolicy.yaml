@@ -1,0 +1,11 @@
+{{/*
+NetworkPolicies of the agent namespaces of this chart (see
+dynamos.np.agent in templates/_networkpolicy.tpl). Add a line for a new
+agent.
+*/}}
+{{- if .Values.networkPolicy.enabled }}
+{{ include "dynamos.np.agent" (dict "root" . "steward" "uva") }}
+---
+{{ include "dynamos.np.agent" (dict "root" . "steward" "vu") }}
+{{- include "dynamos.np.extraPolicies" (dict "np" (include "dynamos.np.config" . | fromYaml) "namespace" .Values.Namespace) }}
+{{- end }}

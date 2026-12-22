@@ -133,9 +133,24 @@ def add_job_env(objects):
 # tokens. Show them with: ./dynamos-dev.sh tokens
 DEV_TOKEN_CHARTS = ['orchestrator', 'api-gateway', 'negotiation-service']
 
+# NetworkPolicy: pods that use the Kubernetes API (the agents make Jobs) get
+# an egress rule to its address. helm template cannot read the cluster, so
+# read the address here (EndpointSlice default/kubernetes).
+API_SERVER = str(local(
+    "kubectl --context %s get endpointslice kubernetes -n default -o jsonpath='{.endpoints[*].addresses[*]} {.ports[*].port}'" % CONTEXT,
+    quiet=True, echo_off=True)).split()
+if len(API_SERVER) < 2:
+    fail('Cannot read the Kubernetes API address (EndpointSlice default/kubernetes).')
+NETWORK_POLICY_SETS = [
+    'networkPolicy.apiServer.cidrs={%s}' % ','.join(['%s/32' % a for a in API_SERVER[:-1]]),
+    'networkPolicy.apiServer.ports={%s}' % API_SERVER[-1],
+]
+
 for chart in selected:
     release, _, workloads = CHARTS[chart]
-    sets = ['auth.devToken.enabled=true'] if chart in DEV_TOKEN_CHARTS else []
+    sets = list(NETWORK_POLICY_SETS)
+    if chart in DEV_TOKEN_CHARTS:
+        sets.append('auth.devToken.enabled=true')
     rendered = helm('charts/' + chart, name=release, values=['charts/%s/values.yaml' % chart], set=sets)
     if chart in ['agents', 'thirdparty']:
         rendered = encode_yaml_stream(add_job_env(decode_yaml_stream(rendered)))

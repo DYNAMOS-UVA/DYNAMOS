@@ -57,7 +57,8 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 # dynamos-configuration.sh's own self-heal path (`kind create cluster` when
 # kind-dynamos is missing) needs this - live-found never actually
 # installed here, only ever run from the host shell before, issue #94.
-RUN KIND_VERSION=v0.23.0 && \
+# Same version as dynamos-dev.sh (kindnet enforces NetworkPolicy).
+RUN KIND_VERSION=v0.29.0 && \
     curl -sSL "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64" \
         -o /usr/local/bin/kind && \
     chmod +x /usr/local/bin/kind

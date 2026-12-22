@@ -1,0 +1,24 @@
+{{/*
+NetworkPolicies of the namespace "dsp-connector" (see
+templates/_networkpolicy.tpl).
+*/}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := include "dynamos.np.config" . | fromYaml }}
+{{- $ns := .Values.Namespace }}
+{{ include "dynamos.np.namespace" (dict "np" $np "namespace" $ns) }}
+---
+# The DSP endpoints: from the ingress controller, and the DSP messages that
+# negotiation-service and transfer-process-service send to a party. The
+# connector calls the internal APIs of the DSP services.
+{{ include "dynamos.np.meta" (dict "name" "dsp-connector" "namespace" $ns) }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: dsp-connector
+  policyTypes: [Ingress, Egress]
+  ingress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "from" "peers" (concat (list $np.ingressController) $np.callers) "ports" (list 8080) "mesh" true) | nindent 2 }}
+  egress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "to" "peers" $np.internalServices "ports" (list 8080) "mesh" true) | nindent 2 }}
+{{- include "dynamos.np.extraPolicies" (dict "np" $np "namespace" $ns) }}
+{{- end }}

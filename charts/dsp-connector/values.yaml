@@ -46,3 +46,25 @@ auth:
     TOKEN_ISSUER_PROVIDER: jwt
     TOKEN_ISSUER_JWT_ISSUER: dynamos-dsp-connector
     TOKEN_ISSUER_JWT_PRIVATE_KEY_FILE: /etc/dynamos/auth/dsp-connector.key.pem
+
+# NetworkPolicies (templates/networkpolicy.yaml, templates/_networkpolicy.tpl).
+# See docs/development_guide/NetworkPolicies/README.md. External DSP
+# participants and the did:web hosts (didWebAllowedHosts) need an entry in
+# extraPolicies.
+networkPolicy:
+  enabled: true
+  # Services that send DSP messages to a party through this connector.
+  callers:
+    - namespace: negotiation-service
+      podSelector: {matchLabels: {app.kubernetes.io/name: negotiation-service}}
+    - namespace: transfer-process-service
+      podSelector: {matchLabels: {app.kubernetes.io/name: transfer-process-service}}
+  # The internal APIs that the connector calls (port 8080).
+  internalServices:
+    - namespace: catalog-service
+      podSelector: {matchLabels: {app.kubernetes.io/name: catalog-service}}
+    - namespace: negotiation-service
+      podSelector: {matchLabels: {app.kubernetes.io/name: negotiation-service}}
+    - namespace: transfer-process-service
+      podSelector: {matchLabels: {app.kubernetes.io/name: transfer-process-service}}
+  extraPolicies: []

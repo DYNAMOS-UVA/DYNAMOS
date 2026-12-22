@@ -1,0 +1,72 @@
+{{/*
+NetworkPolicies of the namespace "core" (see templates/_networkpolicy.tpl).
+*/}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := include "dynamos.np.config" . | fromYaml }}
+{{- $ns := .Values.Namespace }}
+{{- $etcd := dict "namespace" $ns "podSelector" (dict "matchLabels" (dict "app" "etcd")) }}
+{{- $loki := dict "namespace" $ns "podSelector" (dict "matchLabels" (dict "app" "loki")) }}
+{{- $promtail := dict "namespace" $ns "podSelector" (dict "matchLabels" (dict "name" "promtail")) }}
+{{- $grafana := dict "namespace" $ns "podSelector" (dict "matchLabels" (dict "app" "grafana")) }}
+{{- $lokiPort := list (int .Values.loki.port) }}
+{{ include "dynamos.np.namespace" (dict "np" $np "namespace" $ns) }}
+---
+# RabbitMQ: AMQP from the sidecars, metrics for Prometheus.
+{{ include "dynamos.np.meta" (dict "name" "rabbitmq" "namespace" $ns) }}
+spec:
+  podSelector:
+    matchLabels:
+      app: rabbitmq
+  policyTypes: [Ingress, Egress]
+  ingress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "from" "peers" $np.rabbitmqClients "ports" $np.rabbitmq.ports "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "from" "peers" (list $np.prometheus) "ports" (list 15692) "mesh" true) | nindent 2 }}
+---
+# etcd: the clients and the other cluster members.
+{{ include "dynamos.np.meta" (dict "name" "etcd" "namespace" $ns) }}
+spec:
+  podSelector:
+    matchLabels:
+      app: etcd
+  policyTypes: [Ingress, Egress]
+  ingress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "from" "peers" $np.etcdClients "ports" $np.etcd.ports "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "from" "peers" (list $etcd) "ports" (list 2379 2380) "mesh" true) | nindent 2 }}
+  egress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "to" "peers" (list $etcd) "ports" (list 2379 2380) "mesh" true) | nindent 2 }}
+---
+# Loki: logs from promtail, queries from Grafana.
+{{ include "dynamos.np.meta" (dict "name" "loki" "namespace" $ns) }}
+spec:
+  podSelector:
+    matchLabels:
+      app: loki
+  policyTypes: [Ingress, Egress]
+  ingress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "from" "peers" (list $promtail $grafana) "ports" $lokiPort "mesh" true) | nindent 2 }}
+---
+# promtail: finds the pods with the Kubernetes API, sends the logs to Loki.
+{{ include "dynamos.np.meta" (dict "name" "promtail" "namespace" $ns) }}
+spec:
+  podSelector:
+    matchLabels:
+      name: promtail
+  policyTypes: [Ingress, Egress]
+  egress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "to" "peers" (list $loki) "ports" $lokiPort "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.apiServer" $np | nindent 2 }}
+---
+# Grafana: its data sources (Loki, Prometheus, Jaeger). Open the UI with
+# kubectl port-forward.
+{{ include "dynamos.np.meta" (dict "name" "grafana" "namespace" $ns) }}
+spec:
+  podSelector:
+    matchLabels:
+      app: grafana
+  policyTypes: [Ingress, Egress]
+  egress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "to" "peers" (list $loki) "ports" $lokiPort "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.to" (dict "np" $np "target" "prometheus" "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "to" "peers" (list $np.jaegerQuery) "ports" $np.jaegerQuery.ports "mesh" true) | nindent 2 }}
+{{- include "dynamos.np.extraPolicies" (dict "np" $np "namespace" $ns) }}
+{{- end }}

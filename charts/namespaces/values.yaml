@@ -1,2 +1,30 @@
 secret:
   password: defaultPassword
+
+# NetworkPolicies of the namespace "ingress" (templates/networkpolicy.yaml,
+# templates/_networkpolicy.tpl). The other namespaces get their policies
+# from the chart of their workloads.
+# See docs/development_guide/NetworkPolicies/README.md.
+networkPolicy:
+  enabled: true
+  # Kubernetes API for the controller. Empty: Helm reads it from the cluster.
+  apiServer:
+    cidrs: []
+    ports: []
+  ingressController:
+    # The Services behind an Ingress object (port 8080). Add a new agent
+    # here.
+    backends:
+      - namespace: api-gateway
+        podSelector: {matchLabels: {app: api-gateway}}
+      - namespace: orchestrator
+        podSelector: {matchLabels: {app: orchestrator}}
+      - namespace: uva
+        podSelector: {matchLabels: {app: uva}}
+      - namespace: vu
+        podSelector: {matchLabels: {app: vu}}
+      - namespace: surf
+        podSelector: {matchLabels: {app: surf}}
+      - namespace: dsp-connector
+        podSelector: {matchLabels: {app.kubernetes.io/name: dsp-connector}}
+  extraPolicies: []

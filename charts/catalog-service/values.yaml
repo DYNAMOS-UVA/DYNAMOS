@@ -23,3 +23,9 @@ meshPolicy:
   allowedClients:
     - namespace: dsp-connector
       serviceAccount: default
+
+# NetworkPolicies (templates/networkpolicy.yaml, templates/_networkpolicy.tpl).
+# See docs/development_guide/NetworkPolicies/README.md.
+networkPolicy:
+  enabled: true
+  extraPolicies: []
