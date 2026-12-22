@@ -8,5 +8,6 @@ This folder contains all of the documentation.
 - [Develop](./Develop/README.md)
 - [Observability](./Observability/README.md)
 - [Authentication](./Auth/README.md)
+- [Network policies](./NetworkPolicies/README.md)
 
 

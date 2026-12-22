@@ -180,5 +180,9 @@ The job queues of the agent must end with the steward name and a counter. `build
 
 See [Auth operations](../../Auth/Operations.md) for the details.
 
+## Network policies
+
+The namespace of a new agent denies all traffic. Allow the flows of the agent and its job pods. Do the steps in [Network policies: a new agent](../../NetworkPolicies/README.md#a-new-agent).
+
 # Code 
 
