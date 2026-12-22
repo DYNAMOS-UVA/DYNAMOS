@@ -34,7 +34,16 @@ Alternatively, you can port-forward the Jaeger UI to view the logs, as explained
 Some other processes that can be accessed are:
 
 ### RabbitMQ
-Go to http://localhost:30000/ and log in as `dynamos-admin`. Get the password with `./dynamos-dev.sh tokens` (`DYNAMOS_RABBITMQ_ADMIN_PASSWORD`). Here you can view queues and other things related to RabbitMQ.
+RabbitMQ is not exposed outside the cluster. To open the management UI:
+
+1. Forward the port. Keep this command running:
+   ```sh
+   kubectl port-forward -n core svc/rabbitmq 15672:15672
+   ```
+2. Show the password with `./dynamos-dev.sh tokens`. It is the value of `DYNAMOS_RABBITMQ_ADMIN_PASSWORD`.
+3. Open http://localhost:15672/ and log in as `dynamos-admin`.
+
+The UI shows the queues, the connections and the users.
 
 ### Etcd
 Examples of useful commands (replace endpoints when necessary)

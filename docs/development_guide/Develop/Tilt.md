@@ -73,4 +73,5 @@ Use `$DYNAMOS_OPERATOR_TOKEN` for the orchestrator API (`Host: orchestrator.orch
 | The first `up` stopped with an error | Run `./dynamos-dev.sh up` again. The configuration script is safe to run again. |
 | `401 Unauthorized` from api-gateway or the orchestrator | The request has no token or a wrong token. Run `eval "$(./dynamos-dev.sh tokens)"` and send `Authorization: Bearer ...`. |
 | A pod waits with `secret "dynamos-auth" not found` or `"dynamos-rabbitmq" not found` | Run `./dynamos-dev.sh up`. It creates the Secrets. |
+| The RabbitMQ pod waits with `secret "dynamos-rabbitmq" not found` | Run `KUBE_CONTEXT=kind-dynamos scripts/auth-secrets.sh secrets`. |
 | Sidecar: `username or password not allowed` | The pod started before the RabbitMQ users existed. Run `./dynamos-dev.sh up`, then restart the pod in the Tilt UI. |

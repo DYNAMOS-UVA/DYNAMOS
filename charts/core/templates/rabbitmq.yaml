@@ -5,6 +5,10 @@ metadata:
   namespace: core
 spec:
   replicas: 1
+  # Stop the old broker before the new one starts: two brokers must never
+  # use the same data directory.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: rabbitmq
@@ -15,6 +19,9 @@ spec:
       # annotations:
       #   "config.linkerd.io/proxy-opaque-ports" : "15692"
     spec:
+      # RabbitMQ names its database directory after the hostname. With the
+      # default (the pod name), each new pod starts with an empty database.
+      hostname: rabbitmq
       containers:
       - name: rabbitmq
         image: "{{ .Values.rabbitmq.image }}"
@@ -25,20 +32,23 @@ spec:
         command:
           - /bin/sh
           - -c
-          - cp /mnt/definitions.json /opt/ && cp /mnt/rabbitmq.conf /etc/rabbitmq/conf.d/ && docker-entrypoint.sh rabbitmq-server
+          # The server and rabbitmqctl both read the cookie file. Write it on
+          # each start, so a new cookie replaces the file on the volume.
+          #
+          # Do not start without definitions.json: RabbitMQ then makes the
+          # default "guest" administrator. With the file, it makes no
+          # default user.
+          - |
+            set -e
+            if [ ! -s /run/secrets/rabbitmq/erlang-cookie ]; then
+              echo "ERROR: the Erlang cookie is empty. Run scripts/auth-secrets.sh secrets." >&2
+              exit 1
+            fi
+            install -o rabbitmq -g rabbitmq -m 0400 /run/secrets/rabbitmq/erlang-cookie /var/lib/rabbitmq/.erlang.cookie
+            cp /mnt/definitions.json /opt/
+            cp /mnt/rabbitmq.conf /etc/rabbitmq/conf.d/
+            exec docker-entrypoint.sh rabbitmq-server
         env:
-        - name: RABBITMQ_ERLANG_COOKIE
-          value: "{{ .Values.rabbitmq.env.RABBITMQ_ERLANG_COOKIE }}"
-        - name: RABBITMQ_DEFAULT_USER
-          valueFrom:
-            secretKeyRef:
-              name: rabbitmq-secret
-              key: rabbitmq-user
-        - name: RABBITMQ_DEFAULT_PASS
-          valueFrom:
-            secretKeyRef:
-              name: rabbitmq-secret
-              key: rabbitmq-password
         - name: RABBITMQ_LOGS
           value: "{{ .Values.rabbitmq.env.RABBITMQ_LOGS }}"
         volumeMounts:
@@ -48,6 +58,9 @@ spec:
           mountPath: /var/log/rabbitmq
         - name: rabbitmq-config
           mountPath: /mnt
+        - name: rabbitmq-cookie
+          mountPath: /run/secrets/rabbitmq
+          readOnly: true
       volumes:
       - name: rabbitmq-data
         persistentVolumeClaim:
@@ -58,3 +71,12 @@ spec:
       - name: rabbitmq-config
         persistentVolumeClaim:
           claimName: rabbit-pvc
+      # scripts/auth-secrets.sh makes this Secret, not Helm. The pod does not
+      # start without it.
+      - name: rabbitmq-cookie
+        secret:
+          secretName: dynamos-rabbitmq
+          defaultMode: 0400
+          items:
+          - key: erlang-cookie
+            path: erlang-cookie

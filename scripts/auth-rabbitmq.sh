@@ -26,9 +26,14 @@
 # broker refuses a wrong user_id, and the receivers check which user may
 # send which message type (go/cmd/sidecar/sender_auth.go).
 #
-# Files: <keys dir>/rabbitmq/<user>.password. Secret "dynamos-rabbitmq":
+# The script also makes the Erlang cookie of the broker. A client with the
+# cookie has full control of the broker, so only the broker gets it.
+#
+# Files: <keys dir>/rabbitmq/<user>.password and
+# <keys dir>/rabbitmq/erlang.cookie. Secret "dynamos-rabbitmq":
 #
 #   namespace      keys
+#   core           erlang-cookie
 #   orchestrator   orchestrator, policy-enforcer
 #   api-gateway    api-gateway
 #   uva, vu, surf  agent-<s>, job-<s>
@@ -46,6 +51,7 @@ rmq_users() {
 }
 
 rmq_pw_file() { f "rabbitmq/$1.password"; }
+rmq_cookie_file() { f "rabbitmq/erlang.cookie"; }
 
 # rmq_perms USER: prints "configure write read topic-write topic-read".
 # Every user may bind its queues with their own name as the routing key,
@@ -77,14 +83,15 @@ rabbit_hash() {
     rm -rf "${t}"
 }
 
-rmq_new_password() {  # user
-    local file
-    file="$(rmq_pw_file "$1")"
-    (umask 077 && openssl rand -hex 24 | tr -d '\n' >"${file}.tmp")
-    mv "${file}.tmp" "${file}"
+rmq_new_secret_file() {  # path
+    (umask 077 && openssl rand -hex 24 | tr -d '\n' >"$1.tmp")
+    mv "$1.tmp" "$1"
 }
 
-rmq_ensure_passwords() {
+rmq_new_password() { rmq_new_secret_file "$(rmq_pw_file "$1")"; }  # user
+rmq_new_cookie() { rmq_new_secret_file "$(rmq_cookie_file)"; }
+
+rmq_ensure_files() {
     local u
     mkdir -p "$(f rabbitmq)"
     chmod 700 "$(f rabbitmq)"
@@ -94,10 +101,15 @@ rmq_ensure_passwords() {
             rmq_new_password "${u}"
         fi
     done
+    if [[ ! -f "$(rmq_cookie_file)" ]]; then
+        echo "  Make RabbitMQ Erlang cookie"
+        rmq_new_cookie
+    fi
 }
 
 rmq_apply_secrets() {
     local s
+    apply_secret_named "${RMQ_SECRET}" core "erlang-cookie=$(rmq_cookie_file)"
     apply_secret_named "${RMQ_SECRET}" orchestrator \
         "orchestrator=$(rmq_pw_file orchestrator)" \
         "policy-enforcer=$(rmq_pw_file policy-enforcer)"
@@ -205,4 +217,20 @@ rmq_rotate() {
     # shellcheck disable=SC2046
     restart $(rmq_workloads)
     echo "Done. Running jobs keep their connection; new jobs use the new passwords."
+}
+
+# rmq_rotate_cookie: new Erlang cookie. The broker reads it at startup, so
+# this restarts the broker and closes all connections. The queues and the
+# users stay on the volume.
+rmq_rotate_cookie() {
+    kc get deployment rabbitmq -n core >/dev/null 2>&1 ||
+        die "RabbitMQ (deployment core/rabbitmq) is not installed. Install the core chart first."
+    echo "Rotate the RabbitMQ Erlang cookie"
+    rmq_new_cookie
+    rmq_apply_secrets
+    restart core/rabbitmq
+    rmq_apply_broker
+    # shellcheck disable=SC2046
+    restart $(rmq_workloads)
+    echo "Done. The restart closed all connections. Start jobs again that were running."
 }

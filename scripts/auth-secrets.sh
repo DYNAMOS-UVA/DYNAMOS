@@ -2,17 +2,23 @@
 # Make the DYNAMOS auth keys and put them in Kubernetes Secrets.
 #
 #   scripts/auth-secrets.sh                Make missing keys, apply the Secrets.
+#   scripts/auth-secrets.sh secrets        The same, but do not configure RabbitMQ.
 #   scripts/auth-secrets.sh --print        Show the dev tokens as shell exports.
 #   scripts/auth-secrets.sh rotate NAME    Replace a key without downtime.
 #   scripts/auth-secrets.sh retire NAME    Stop trusting the old key of NAME.
 #   scripts/auth-secrets.sh status         Show the keys and open rotations.
 #
 # NAME is a signing key (orchestrator, transfer-process-service,
-# dsp-connector), a dev token (dev-user-token, dev-operator-token) or
-# "rabbitmq" (all RabbitMQ passwords).
+# dsp-connector), a dev token (dev-user-token, dev-operator-token),
+# "rabbitmq" (all RabbitMQ passwords) or "rabbitmq-cookie" (the Erlang
+# cookie, restarts the broker).
 #
 # The script also manages one RabbitMQ user per service, with its own
 # password and broker permissions. See scripts/auth-rabbitmq.sh.
+#
+# RabbitMQ does not start without its Secret, and the script can only
+# configure a broker that runs. Thus a new cluster needs this order:
+# "secrets", then the core chart, then the script without a command.
 #
 # Environment:
 #   AUTH_KEYS_DIR        key directory (default: <repo>/.dev/auth, git-ignored)
@@ -58,7 +64,8 @@
 # images built with -tags authdev (the Tilt images) accept them. The
 # production images refuse the static-dev provider at startup.
 #
-# Requirements: openssl, kubectl. RabbitMQ (core chart) must run.
+# Requirements: openssl, kubectl. RabbitMQ (core chart) must run, except
+# for the commands "secrets", --print and status.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -241,7 +248,7 @@ ensure_all() {
     chmod 700 "${KEYS_DIR}"
     for k in "${SIGNING_KEYS[@]}"; do make_key "${k}"; done
     for t in "${DEV_TOKENS[@]}"; do make_token "${t}"; done
-    rmq_ensure_passwords
+    rmq_ensure_files
 }
 
 # restart workload...: restart the Deployments that exist and wait for them.
@@ -275,6 +282,12 @@ cmd_apply() {
     rmq_apply_broker
 }
 
+# Only the Secrets. Use it before the core chart is installed.
+cmd_secrets() {
+    ensure_all
+    apply_all
+}
+
 cmd_print() {
     for t in "${DEV_TOKENS[@]}"; do
         [[ -f "$(f "${t}")" ]] || die "$(f "${t}") does not exist. Run $0 first."
@@ -295,6 +308,10 @@ cmd_rotate() {
         rmq_rotate
         return
     fi
+    if [[ "${name}" == rabbitmq-cookie ]]; then
+        rmq_rotate_cookie
+        return
+    fi
     if is_dev_token "${name}"; then
         echo "Rotate ${name}"
         new_token "${name}"
@@ -304,7 +321,7 @@ cmd_rotate() {
         echo "Done. Old ${name} is no longer accepted. Show the new one: $0 --print"
         return
     fi
-    is_signing_key "${name}" || die "Unknown key '${name}'. Use one of: ${SIGNING_KEYS[*]} ${DEV_TOKENS[*]} rabbitmq"
+    is_signing_key "${name}" || die "Unknown key '${name}'. Use one of: ${SIGNING_KEYS[*]} ${DEV_TOKENS[*]} rabbitmq rabbitmq-cookie"
 
     if [[ -f "$(f "${name}.rotated-at")" ]]; then
         die "The previous rotation of ${name} is not retired. Run: $0 retire ${name}"
@@ -383,13 +400,16 @@ cmd_status() {
         [[ -f "$(rmq_pw_file "${k}")" ]] && state="ok" || state="missing (run $0)"
         printf '  %-26s %s\n' "rabbitmq/${k}" "${state}"
     done
+    [[ -f "$(rmq_cookie_file)" ]] && state="ok" || state="missing (run $0)"
+    printf '  %-26s %s\n' "rabbitmq-cookie" "${state}"
 }
 
 case "${1:-}" in
     "") cmd_apply ;;
+    secrets) cmd_secrets ;;
     --print) cmd_print ;;
     rotate) shift; cmd_rotate "$@" ;;
     retire) shift; cmd_retire "$@" ;;
     status) cmd_status ;;
-    *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
