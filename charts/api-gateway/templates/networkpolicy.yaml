@@ -1,0 +1,26 @@
+{{/*
+NetworkPolicies of the namespace "api-gateway" (see
+templates/_networkpolicy.tpl).
+*/}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := include "dynamos.np.config" . | fromYaml }}
+{{- $ns := .Values.Namespace }}
+{{ include "dynamos.np.namespace" (dict "np" $np "namespace" $ns) }}
+---
+# The public API (through the ingress controller, and from
+# transfer-process-service for DSP transfers). The gateway sends the data
+# requests to the agents (go/cmd/api-gateway/requests.go).
+{{ include "dynamos.np.meta" (dict "name" "api-gateway" "namespace" $ns) }}
+spec:
+  podSelector:
+    matchLabels:
+      app: api-gateway
+  policyTypes: [Ingress, Egress]
+  ingress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "from" "peers" (concat (list $np.ingressController) $np.callers) "ports" (list 8080) "mesh" true) | nindent 2 }}
+  egress:
+  {{- include "dynamos.np.to" (dict "np" $np "target" "rabbitmq" "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.to" (dict "np" $np "target" "etcd" "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "to" "peers" $np.agents "ports" (list 8080) "mesh" true) | nindent 2 }}
+{{- include "dynamos.np.extraPolicies" (dict "np" $np "namespace" $ns) }}
+{{- end }}

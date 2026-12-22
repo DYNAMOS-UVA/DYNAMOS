@@ -19,3 +19,14 @@ auth:
 
 # Browser origins allowed to call the agent, comma-separated. Empty: no CORS.
 corsAllowedOrigins: ""
+
+# NetworkPolicies (templates/networkpolicy.yaml, templates/_networkpolicy.tpl).
+# See docs/development_guide/NetworkPolicies/README.md.
+networkPolicy:
+  enabled: true
+  # Kubernetes API, to make the Jobs. Empty: Helm reads it from the
+  # cluster. Tilt sets it (helm template cannot read the cluster).
+  apiServer:
+    cidrs: []
+    ports: []
+  extraPolicies: []

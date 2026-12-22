@@ -26,14 +26,16 @@ CLUSTER="dynamos"
 AUTH_KEYS_DIR="${REPO_ROOT}/.dev/auth"
 CONTEXT="kind-${CLUSTER}"
 NODE="${CLUSTER}-control-plane"
-NODE_IMAGE="kindest/node:v1.30.0@sha256:047357ac0cfea04663786a612ba1eaba9702bef25227a794b52890dd8bcd692e"
+# kind v0.24.0 and later: kindnet enforces NetworkPolicy. The node image
+# must be one that is built for KIND_VERSION (see the kind release notes).
+NODE_IMAGE="kindest/node:v1.30.13@sha256:397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648"
 REG_NAME="kind-registry"
 REG_PORT="5001"
 REG_IMAGE="registry:2.8.3"
 # The configuration script writes this ConfigMap when it is complete.
 SETUP_MARKER="dynamos-dev-setup"
 
-KIND_VERSION="v0.23.0"
+KIND_VERSION="v0.29.0"
 KUBECTL_VERSION="v1.30.0"
 HELM_VERSION="v3.16.4"
 TILT_VERSION="0.37.9"
@@ -86,7 +88,8 @@ install_tools() {
     # shellcheck disable=SC2064
     trap "rm -rf '${tmp}'" RETURN
 
-    if [[ ! -x "${BIN_DIR}/kind" ]]; then
+    # Download kind again when the pinned version changes.
+    if [[ "$("${BIN_DIR}/kind" version 2>/dev/null)" != "kind ${KIND_VERSION} "* ]]; then
         echo "  kind ${KIND_VERSION}"
         download "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-${OS}-${ARCH}" "${BIN_DIR}/kind"
     fi
@@ -182,6 +185,20 @@ start_cluster() {
         sleep 2
     done
     kubectl --context "${CONTEXT}" wait --for=condition=Ready node --all --timeout=180s >/dev/null
+    check_node_image
+}
+
+# A cluster made with an older node image keeps its old kindnet. The
+# kindnet of kind v0.23.0 and older does not enforce NetworkPolicy, so the
+# policies in the charts have no effect there.
+check_node_image() {
+    local image
+    image="$(docker inspect -f '{{.Config.Image}}' "${NODE}" 2>/dev/null || true)"
+    if [[ "${image}" != "${NODE_IMAGE}" ]]; then
+        echo "WARNING: the cluster uses the node image '${image}', not '${NODE_IMAGE}'."
+        echo "         It can ignore the NetworkPolicies. To make the cluster again:"
+        echo "         ./dynamos-dev.sh reset && ./dynamos-dev.sh up"
+    fi
 }
 
 # ---------------------------------------------------------------------------

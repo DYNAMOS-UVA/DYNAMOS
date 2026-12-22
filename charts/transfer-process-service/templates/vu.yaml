@@ -12,6 +12,7 @@ spec:
     metadata:
       labels:
         app: transfer-process-service-vu
+        app.kubernetes.io/name: transfer-process-service
       annotations:
         "linkerd.io/inject" : enabled
     spec:

@@ -12,6 +12,7 @@ spec:
     metadata:
       labels:
         app: catalog-service-uva
+        app.kubernetes.io/name: catalog-service
       annotations:
         "linkerd.io/inject" : enabled
     spec:

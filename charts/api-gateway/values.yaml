@@ -32,3 +32,22 @@ auth:
 
 # Browser origins allowed to call the API, comma-separated. Empty: no CORS.
 corsAllowedOrigins: ""
+
+# NetworkPolicies (templates/networkpolicy.yaml, templates/_networkpolicy.tpl).
+# See docs/development_guide/NetworkPolicies/README.md. An external OIDC
+# provider needs an entry in extraPolicies.
+networkPolicy:
+  enabled: true
+  # Services that call the API in the cluster (not through the ingress).
+  callers:
+    - namespace: transfer-process-service
+      podSelector: {matchLabels: {app.kubernetes.io/name: transfer-process-service}}
+  # The agents that get the data requests (port 8080). Add a new agent here.
+  agents:
+    - namespace: uva
+      podSelector: {matchLabels: {app: uva}}
+    - namespace: vu
+      podSelector: {matchLabels: {app: vu}}
+    - namespace: surf
+      podSelector: {matchLabels: {app: surf}}
+  extraPolicies: []

@@ -11,7 +11,15 @@ More information about specific topics can be found here:
 - [Tracing](./Tracing.md)
 
 ## Centralized Observability
-In DYNAMOS, observability is centralized using Grafana. The Grafana UI can be accessed by opening http://localhost:30001/
+In DYNAMOS, observability is centralized using Grafana. To open the Grafana UI:
+
+1. Forward the port. Keep this command running:
+   ```sh
+   kubectl port-forward -n core svc/grafana 30001:3000
+   ```
+2. Open http://localhost:30001/grafana/
+
+The NetworkPolicies block the NodePort of Grafana. See [Network policies](../NetworkPolicies/README.md#limits).
 
 ### Logs
 In Grafana, you can access logs by following these steps:
@@ -46,16 +54,21 @@ RabbitMQ is not exposed outside the cluster. To open the management UI:
 The UI shows the queues, the connections and the users.
 
 ### Etcd
-Examples of useful commands (replace endpoints when necessary)
+The NetworkPolicies block the NodePort of etcd (30005). Forward the port first, and keep this command running:
+```sh
+kubectl port-forward -n core svc/etcd 2379:2379
+```
+
+Examples of useful commands:
 ```sh
 # Get all keys
-etcdctl --endpoints=http://localhost:30005 get --prefix "" --keys-only
+etcdctl --endpoints=http://localhost:2379 get --prefix "" --keys-only
 
 # Delete jobs with a prefix, such as:
-etcdctl --endpoints=http://localhost:30005 del /agents/jobs/SURF/jorrit.stutterheim --prefix
+etcdctl --endpoints=http://localhost:2379 del /agents/jobs/SURF/jorrit.stutterheim --prefix
 
 # Get a specific value based on a key (based on a prefix)
-etcdctl --endpoints=http://localhost:30005 get --prefix "/agents/jobs/SURF"
+etcdctl --endpoints=http://localhost:2379 get --prefix "/agents/jobs/SURF"
 ```
 
 ## Kubernetes specific observability

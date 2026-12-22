@@ -1,0 +1,30 @@
+{{/*
+NetworkPolicies of the namespace "ingress" (the NGINX ingress controller,
+installed by configuration/dynamos-configuration.sh). See
+templates/_networkpolicy.tpl.
+*/}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := include "dynamos.np.config" . | fromYaml }}
+{{- $ns := $np.ingressController.namespace }}
+{{ include "dynamos.np.namespace" (dict "np" $np "namespace" $ns) }}
+---
+# The public entry point: HTTP(S) from any source, metrics for Prometheus.
+# The controller watches the Ingress objects with the Kubernetes API and
+# sends the requests to the backends.
+{{ include "dynamos.np.meta" (dict "name" "ingress-controller" "namespace" $ns) }}
+spec:
+  podSelector:
+    {{- toYaml $np.ingressController.podSelector | nindent 4 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 80
+    - protocol: TCP
+      port: 443
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "from" "peers" (list $np.prometheus) "ports" (list 9113) "mesh" false) | nindent 2 }}
+  egress:
+  {{- include "dynamos.np.rule" (dict "np" $np "dir" "to" "peers" $np.ingressController.backends "ports" (list 8080) "mesh" true) | nindent 2 }}
+  {{- include "dynamos.np.apiServer" $np | nindent 2 }}
+{{- include "dynamos.np.extraPolicies" (dict "np" $np "namespace" $ns) }}
+{{- end }}

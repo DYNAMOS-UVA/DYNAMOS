@@ -12,6 +12,7 @@ spec:
     metadata:
       labels:
         app: dsp-connector-uva
+        app.kubernetes.io/name: dsp-connector
       annotations:
         "linkerd.io/inject" : enabled
     spec:

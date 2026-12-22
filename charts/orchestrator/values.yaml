@@ -32,3 +32,10 @@ auth:
 
 # Browser origins allowed to call the API, comma-separated. Empty: no CORS.
 corsAllowedOrigins: ""
+
+# NetworkPolicies (templates/networkpolicy.yaml, templates/_networkpolicy.tpl).
+# See docs/development_guide/NetworkPolicies/README.md. An external OIDC
+# provider (auth.env.AUTH_PROVIDERS) needs an entry in extraPolicies.
+networkPolicy:
+  enabled: true
+  extraPolicies: []
